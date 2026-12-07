@@ -15,6 +15,13 @@ there is no sanitization contract for X/Z.
   Zero and multi-hot both return `{0,0}`. This check adds mask/subtraction logic;
   use it where the input contract actually needs validation.
 
+`IndexMath::next(index, entries)` advances a valid index, wrapping from
+`entries - 1` to zero. Both arguments and the result are unsigned 32-bit
+values. Pass the instance's configured count and narrow the result to its
+cursor width. A one-entry cursor stays at zero. When `entries` is constant,
+the wrap test compares against a constant and the caller selects the result
+bits it needs.
+
 `RoundRobin::<ENTRIES>::select(eligible, cursor) -> Mask` returns zero when no
 candidate is eligible, otherwise the first set bit at/above the inclusive cursor,
 wrapping to the first set bit. An unused cursor encoding starts at zero. The
@@ -77,3 +84,26 @@ member over the same history without duplicating storage.
 The native timestamp oracle checks all 256 subsets of eight rows after reset
 and 32 nonnumeric/reused insertions. This is functional selection evidence,
 not evidence that quadratic relation logic scales without timing tradeoffs.
+
+## Keyed slot pool
+
+`KeyedSlotPool #(DEPTH, KEY_BITS)` manages one shared pool with a FIFO for
+each active key. Each allocation returns a physical row index for the caller's
+payload storage. Require positive dimensions.
+
+| At the sampling edge | Effect |
+| --- | --- |
+| `issue && available` | Append `allocation` to the FIFO for `issue_key`. |
+| `retire && found` | Remove `oldest` from the FIFO for `lookup_key`. |
+| Both | Remove the old head and append the new row, including when the keys match. |
+| Reset | Invalidate all rows. |
+
+The caller asserts `issue` only when `available` and `retire` only when
+`found`. Both outputs describe occupancy before the edge. A full pool can
+retire one row and admit the next request on the following cycle. Any free
+row is a legal allocation. Sample `oldest` only when `found` is set.
+
+Each row stores its key, successor index, and live/head/tail bits. Combinational
+row comparisons locate a free row and the matching head and tail. The pool
+adds no payload storage or pipeline register. Capacity scales with `DEPTH`
+independently of the number of representable keys.

@@ -14,6 +14,8 @@ files relative to `rtl`. The original cell/test source bodies are unchanged;
 the project manifest now also declares optional package-owned flow resources.
 `DuplexMailbox`, `AsyncQueue`, their checkers and tests were added during PDMA
 development; this is source provenance, not a consumer dependency.
+The keyed slot pool comes from the per-ID row tracker in
+[PDMA's AXI lanes](https://github.com/shady831213/pdma/blob/e1ae50b3e24655d79c7b4b2f58a56958e39b488a/rtl/src/dma/memory/axi/outstanding.veryl).
 Updates must be deliberate, with provenance and regression results; there is no
 automatic synchronization or dependency on an external checkout.
 The instance-scoped constraints own no platform clocks, global clock groups,
@@ -41,6 +43,7 @@ Paths inside those descriptions are relative to this common-cell project.
 | [`AxiLiteRegisterFrontend`](docs/bus.md) | AXI4-Lite register access |
 | `ReadyValidSlice` | Typed single-clock Bypass/Forward/Reverse/Full transport |
 | `BoundedIndex`, `RoundRobin` | Pure bounded selection; ownership/cursor remain with caller |
+| [`KeyedSlotPool`](docs/selection.md#keyed-slot-pool) | Shared free slots with FIFO retirement per key |
 | `AgeOrder`, `AgeSelect` | Shared insertion-order history and pure selectors; callers own liveness |
 | `Ram1RW`, `Ram1R1W`, `Ram1R1WAsync` | Typed RAM ports and provider contracts; optional same-clock forwarding |
 | `DuplexMailbox` | Two typed acknowledged CDC mailboxes with independent release and bounded custody |
