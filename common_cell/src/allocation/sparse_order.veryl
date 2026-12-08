@@ -51,13 +51,23 @@ pub module SparseSlotOrder for SlotOrderContract #(
             if issue {
                 for row in 0..DEPTH {
                     if append[row] {
-                        last[row]      = 0;
-                        successor[row] = allocation;
+                        last[row] = 0;
                     }
                 }
                 first[allocation] = !(|append);
                 last[allocation]  = 1;
-                keys[allocation]  = issue_key;
+            }
+        }
+    }
+    // Reset clears both end markers. A key becomes observable on allocation;
+    // a successor becomes observable only after a live tail has been extended.
+    always_ff (clk) {
+        if issue {
+            keys[allocation] = issue_key;
+            for row in 0..DEPTH {
+                if append[row] {
+                    successor[row] = allocation;
+                }
             }
         }
     }
