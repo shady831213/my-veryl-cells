@@ -71,10 +71,9 @@ component to this library.
 ## Verification
 
 The FIFO uses the standard Gray converters and synchronizers. Both stores
-share the pointer controller in this package. For the native simulator's
-nested module arguments, the local my-veryl review recipe is
-`review-nested-component`. Released consumers select their compiler and
-package versions together. From this package's `tests` directory:
+share the pointer controller in this package. The library tests use the
+[`upstream-7e5c4e61-generic-struct` recipe](https://github.com/shady831213/my-veryl/blob/3a83b697dac889ac752153f1a16ea00a71472500/UPSTREAM.md#compiler-candidate-7e5c4e61)
+with the official standard library. From this package's `tests` directory:
 
 ```sh
 VERYL_DUT_REUSE=0 veryl test
