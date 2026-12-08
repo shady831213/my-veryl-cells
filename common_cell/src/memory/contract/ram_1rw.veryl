@@ -6,13 +6,13 @@
 /// The provider has no content reset.
 pub proto module Ram1RWContract #(
     /// Number of addressable words. Must be positive.
-    param DEPTH     : u32 = 8                                ,
+    param DEPTH: u32 = 8,
     /// Bits per word and per write mask. Must be positive.
     param WIDTH     : u32 = 32                               ,
     const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
 ) (
     /// Clock for both reading and writing the shared port.
-    clk : input   clock                   ,
+    clk: input clock,
     /// One enabled word read or masked word write per edge.
     port: modport RamReadWritePort::memory,
 );

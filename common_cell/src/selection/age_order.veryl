@@ -19,13 +19,13 @@
 /// ```
 pub module AgeOrder::<ENTRIES: u32 = 4> (
     /// Sampling clock. Transfers occur on its rising edge.
-    clk   : input  clock                             ,
+    clk: input clock,
     /// Active-low asynchronous reset restores ascending row order.
-    rst_n : input  reset_async_low                   ,
+    rst_n: input reset_async_low,
     /// Zero/one-hot row to mark newest at this edge.
-    insert: input  logic          <ENTRIES>          ,
+    insert: input logic<ENTRIES>,
     /// Row i contains a mask of rows older than i.
-    older : output logic          <ENTRIES> [ENTRIES],
+    older: output logic<ENTRIES> [ENTRIES],
 ) {
     initial {
         if ENTRIES <: 2 {
@@ -58,11 +58,11 @@ pub module AgeOrder::<ENTRIES: u32 = 4> (
 /// nonempty mask with a valid insertion order returns one hot bit. Multiple
 /// users can select independently from the same history.
 pub package AgeSelect::<ENTRIES: u32> {
-    type Mask       = logic<ENTRIES>          ;
+    type Mask = logic<ENTRIES>;
     /// Returns the candidate that precedes every other candidate in insertion order.
     function oldest (
-        candidates: input Mask                    ,
-        older     : input Mask           [ENTRIES],
+        candidates: input Mask          ,
+        older     : input Mask [ENTRIES],
     ) -> Mask {
         var result: Mask;
         for i in 0..ENTRIES {

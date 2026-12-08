@@ -27,42 +27,42 @@
 /// Coordinate warm reset and drain outside the mailbox.
 pub module DuplexMailbox #(
     /// Payload type from the source clock domain to the destination.
-    param REQUEST_TYPE : type = logic<1>,
+    param REQUEST_TYPE: type = logic<1>,
     /// Payload type from the destination clock domain back to the source.
     param RESPONSE_TYPE: type = logic<1>,
 ) (
     /// Clock of the source-side interface.
-    s_clk           : input  's clock          ,
+    s_clk: input 's clock,
     /// Source-domain cold reset, released synchronously to s_clk.
-    s_rst_n         : input  's reset_async_low,
+    s_rst_n: input 's reset_async_low,
     /// The source offers a request.
-    s_valid         : input  's logic          ,
+    s_valid: input 's logic,
     /// The request mailbox can accept a message.
-    s_ready         : output 's logic          ,
+    s_ready: output 's logic,
     /// Request payload sampled on the source handshake.
-    s_request       : input  's REQUEST_TYPE   ,
+    s_request: input 's REQUEST_TYPE,
     /// A response is available at the source.
-    s_response_valid: output 's logic          ,
+    s_response_valid: output 's logic,
     /// The source can accept the response.
-    s_response_ready: input  's logic          ,
+    s_response_ready: input 's logic,
     /// Returned response payload.
-    s_response      : output 's RESPONSE_TYPE  ,
+    s_response: output 's RESPONSE_TYPE,
     /// Clock of the destination-side interface.
-    d_clk           : input  'd clock          ,
+    d_clk: input 'd clock,
     /// Destination-domain cold reset, released synchronously to d_clk.
-    d_rst_n         : input  'd reset_async_low,
+    d_rst_n: input 'd reset_async_low,
     /// A request is available at the destination.
-    d_valid         : output 'd logic          ,
+    d_valid: output 'd logic,
     /// The destination can accept the request.
-    d_ready         : input  'd logic          ,
+    d_ready: input 'd logic,
     /// Delivered request payload.
-    d_request       : output 'd REQUEST_TYPE   ,
+    d_request: output 'd REQUEST_TYPE,
     /// The destination offers a response.
-    d_response_valid: input  'd logic          ,
+    d_response_valid: input 'd logic,
     /// The response mailbox can accept a message.
-    d_response_ready: output 'd logic          ,
+    d_response_ready: output 'd logic,
     /// Response payload sampled on the destination handshake.
-    d_response      : input  'd RESPONSE_TYPE  ,
+    d_response: input 'd RESPONSE_TYPE,
 ) {
     inst requests: $std::async_handshake::<$std::synchronizer_basic> #(
         TYPE  : REQUEST_TYPE,

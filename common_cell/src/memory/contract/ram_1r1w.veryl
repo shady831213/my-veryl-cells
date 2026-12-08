@@ -7,15 +7,15 @@
 /// addresses. There is no content reset.
 pub proto module Ram1R1WContract #(
     /// Number of addressable words. Must be positive.
-    param DEPTH     : u32 = 8                                ,
+    param DEPTH: u32 = 8,
     /// Bits per word and per write mask. Must be positive.
     param WIDTH     : u32 = 32                               ,
     const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
 ) (
     /// Common sampling clock for both ports.
-    clk       : input   clock               ,
+    clk: input clock,
     /// Read enable and word address in, synchronous read data out.
-    read_port : modport RamReadPort::memory ,
+    read_port: modport RamReadPort::memory,
     /// Write enable, word address, data and active-high bit mask.
     write_port: modport RamWritePort::memory,
 );

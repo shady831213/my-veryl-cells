@@ -44,28 +44,28 @@ pub package ReadyValid {
 /// offer combinationally during reset.
 pub module ReadyValidSlice #(
     /// Type of one beat.
-    param TYPE: type                  = logic<1>                   ,
+    param TYPE: type = logic<1>,
     /// Selects the forward and reverse register cuts.
     param MODE: ReadyValid::SliceMode = ReadyValid::SliceMode::Full,
 ) (
     /// Sampling clock. Transfers occur on its rising edge.
-    clk     : input  clock          ,
+    clk: input clock,
     /// Active-low asynchronous reset. Synchronize its release to clk.
-    rst_n   : input  reset_async_low,
+    rst_n: input reset_async_low,
     /// The source is offering s_data.
-    s_valid : input  logic          ,
+    s_valid: input logic,
     /// The slice can accept the offered beat.
-    s_ready : output logic          ,
+    s_ready: output logic,
     /// Source payload, held stable while s_valid is high and s_ready is low.
-    s_data  : input  TYPE           ,
+    s_data: input TYPE,
     /// A beat is available to the destination.
-    m_valid : output logic          ,
+    m_valid: output logic,
     /// The destination can consume the beat.
-    m_ready : input  logic          ,
+    m_ready: input logic,
     /// Payload of the output offer.
-    m_data  : output TYPE           ,
+    m_data: output TYPE,
     /// At least one beat is stored inside the slice.
-    occupied: output logic          ,
+    occupied: output logic,
 ) {
     if MODE == ReadyValid::SliceMode::Bypass :g_bypass {
         assign s_ready  = m_ready;

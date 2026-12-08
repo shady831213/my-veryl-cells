@@ -4,9 +4,9 @@
 /// if downstream backpressure can outlast the response cycle.
 pub interface RamReadPort #(
     /// Bits in a word address. Match the attached memory's address width.
-    param ADDR_WIDTH: u32 = 3 ,
+    param ADDR_WIDTH: u32 = 3,
     /// Bits in a memory word.
-    param WIDTH     : u32 = 32,
+    param WIDTH: u32 = 32,
 ) {
     var enable : logic            ;
     var address: logic<ADDR_WIDTH>;

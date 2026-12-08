@@ -25,13 +25,13 @@
 /// both peers and drain live traffic before a warm reset.
 pub module AxiLiteRegisterFrontend::<B: $std::axi4_lite_prototype> (
     /// Sampling clock. Transfers occur on its rising edge.
-    clk  : input   clock                         ,
+    clk: input clock,
     /// Active-low asynchronous reset of buffered beats and transaction credits.
-    rst_n: input   reset_async_low               ,
+    rst_n: input reset_async_low,
     /// Slave port, with independent AW, W and AR acceptance.
-    axi  : modport $std::axi4_lite_if::<B>::slave,
+    axi: modport $std::axi4_lite_if::<B>::slave,
     /// Master port to the register target, with one active request at a time.
-    core : modport RegisterPort::master          ,
+    core: modport RegisterPort::master,
 ) {
     initial {
         if $bits(core.request.address) != B::ADDRESS_WIDTH {
@@ -78,7 +78,7 @@ pub module AxiLiteRegisterFrontend::<B: $std::axi4_lite_prototype> (
 
     // Transport owns held beats; AXI credit still lasts until the matching response.
     inst aw_storage: ReadyValidSlice #(
-        TYPE: AddressBeat                                ,
+        TYPE: AddressBeat                   ,
         MODE: ReadyValid::SliceMode::Forward,
     ) (
         clk                                                            ,
@@ -92,7 +92,7 @@ pub module AxiLiteRegisterFrontend::<B: $std::axi4_lite_prototype> (
         occupied: _                                                    ,
     );
     inst w_storage: ReadyValidSlice #(
-        TYPE: WriteBeat                                  ,
+        TYPE: WriteBeat                     ,
         MODE: ReadyValid::SliceMode::Forward,
     ) (
         clk                                                                ,
@@ -106,7 +106,7 @@ pub module AxiLiteRegisterFrontend::<B: $std::axi4_lite_prototype> (
         occupied: _                                                        ,
     );
     inst ar_storage: ReadyValidSlice #(
-        TYPE: AddressBeat                                ,
+        TYPE: AddressBeat                   ,
         MODE: ReadyValid::SliceMode::Forward,
     ) (
         clk                                                            ,

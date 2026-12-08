@@ -20,17 +20,17 @@
 /// addresses. Capture the read result if needed beyond its response cycle.
 pub module Ram1R1WAsync::<CELL: Ram1R1WAsyncContract> #(
     /// Number of addressable words. Must be positive.
-    param DEPTH     : u32 = 8                                ,
+    param DEPTH: u32 = 8,
     /// Bits per word and per write mask. Must be positive.
     param WIDTH     : u32 = 32                               ,
     const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
 ) (
     /// Samples read_port.
-    read_clk  : input   'r clock               ,
+    read_clk: input 'r clock,
     /// Samples write_port independently of read_clk.
-    write_clk : input   'w clock               ,
+    write_clk: input 'w clock,
     /// Read enable and word address in, synchronous read data out.
-    read_port : modport 'r RamReadPort::memory ,
+    read_port: modport 'r RamReadPort::memory,
     /// Write enable, word address, data and active-high bit mask.
     write_port: modport 'w RamWritePort::memory,
 ) {
