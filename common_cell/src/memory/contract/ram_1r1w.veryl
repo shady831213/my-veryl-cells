@@ -1,0 +1,21 @@
+/// Provider contract for a synchronous read and a masked write per clock.
+/// An enabled read updates data after its sampling edge; idle output is
+/// unspecified. A write changes only the bits selected by its mask.
+/// The caller excludes a simultaneous read and nonzero-mask write to the
+/// same address. Ram1R1W implements its optional full-word bypass outside
+/// the provider. Use positive dimensions, matching port widths and in-range
+/// addresses. There is no content reset.
+pub proto module Ram1R1WContract #(
+    /// Number of addressable words. Must be positive.
+    param DEPTH     : u32 = 8                                ,
+    /// Bits per word and per write mask. Must be positive.
+    param WIDTH     : u32 = 32                               ,
+    const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    /// Common sampling clock for both ports.
+    clk       : input   clock               ,
+    /// Read enable and word address in, synchronous read data out.
+    read_port : modport RamReadPort::memory ,
+    /// Write enable, word address, data and active-high bit mask.
+    write_port: modport RamWritePort::memory,
+);

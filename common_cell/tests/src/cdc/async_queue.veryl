@@ -1,0 +1,139 @@
+#[test(async_queue_capacity_order_stalls_wrap_and_continuous_drain)]
+module AsyncQueueTest {
+    inst s_clk:    $tb::clock_gen #( period: 10 );
+    inst d_clk:    $tb::clock_gen #( period: 14 );
+    inst s_rst: $tb::reset_gen (
+        clk: s_clk,
+    );
+    inst d_rst: $tb::reset_gen (
+        clk: d_clk,
+    );
+    var s_valid: 's logic     ;
+    var s_ready: 's logic     ;
+    var s_data : 's logic<193>;
+    var d_valid: 'd logic     ;
+    var d_ready: 'd logic     ;
+    var d_data : 'd logic<193>;
+    inst dut: common_cell::AsyncQueue #(
+        TYPE : logic<193>,
+        DEPTH: 16        ,
+    ) (
+        s_clk         ,
+        s_rst_n: s_rst,
+        s_valid       ,
+        s_ready       ,
+        s_data        ,
+        d_clk         ,
+        d_rst_n: d_rst,
+        d_valid       ,
+        d_ready       ,
+        d_data        ,
+    );
+    var ram_ready: 's logic     ;
+    var ram_valid: 'd logic     ;
+    var ram_data : 'd logic<193>;
+    inst ram_queue: common_cell::RamAsyncQueue::<tech_cell_generic::Ram1R1WAsync> #(
+        TYPE : logic<193>,
+        DEPTH: 16        ,
+    ) (
+        s_clk             ,
+        s_rst_n: s_rst    ,
+        s_valid           ,
+        s_ready: ram_ready,
+        s_data            ,
+        d_clk             ,
+        d_rst_n: d_rst    ,
+        d_valid: ram_valid,
+        d_ready           ,
+        d_data : ram_data ,
+    );
+    // Match publication, credit and read-ahead latency to the stock FIFO on
+    // every local edge, including the first valid word and return from full.
+    var ref_full : 's logic     ;
+    var ref_empty: 'd logic     ;
+    var ref_data : 'd logic<193>;
+    inst reference: $std::async_fifo::<$std::synchronizer_basic> #(
+        WIDTH: 193,
+        DEPTH: 16 ,
+    ) (
+        is_clk        : s_clk                ,
+        is_rst        : s_rst                ,
+        os_almost_full: _                    ,
+        os_full       : ref_full             ,
+        is_push       : s_valid && !ref_full,
+        is_data       : s_data               ,
+        id_clk        : d_clk                ,
+        id_rst        : d_rst                ,
+        od_empty      : ref_empty            ,
+        id_pop        : d_ready && !ref_empty,
+        od_data       : ref_data             ,
+    );
+    always_ff (s_clk) {
+        if s_rst {
+            $assert(s_ready == !ref_full && ram_ready == !ref_full, "CREDIT_LATENCY");
+        }
+    }
+    always_ff (d_clk) {
+        if d_rst {
+            $assert(d_valid == !ref_empty && ram_valid == !ref_empty, "PUBLICATION_LATENCY");
+            if !ref_empty {
+                $assert(d_data == ref_data && ram_data == ref_data, "PUBLISHED_WORD");
+            }
+        }
+    }
+    initial {
+        s_valid = 0;
+        d_ready = 0;
+        s_data  = 0;
+        s_rst.assert();
+        d_rst.assert();
+        for round in 0..3 {
+            // Fill the whole capacity while the consumer is stopped.
+            s_clk.next(8);
+            for i in 0..16 {
+                $assert(s_ready && ram_ready, "QUEUE_CAPACITY");
+                s_valid = 1;
+                s_data  = (193'd1 << 192) | (round * 16 + i);
+                s_clk.next();
+            }
+            s_valid = 0;
+            $assert(!s_ready && !ram_ready, "QUEUE_FULL");
+            s_clk.next(3);
+            d_clk.next(10);
+            $assert(
+                d_valid && ram_valid && ram_data == d_data && d_data == ((193'd1 << 192) | (round * 16)),
+                "HELD_HEAD",
+            );
+            d_clk.next(3);
+            d_ready = 1;
+            for i in 0..16 {
+                $assert(d_valid && ram_valid, "CONTINUOUS_DRAIN_NO_BUBBLE");
+                $assert(ram_data == d_data && d_data == ((193'd1 << 192) | (round * 16 + i)), "QUEUE_IDENTITY");
+                d_clk.next();
+            }
+            d_ready = 0;
+            d_clk.next(3);
+            $assert(!d_valid && !ram_valid, "NO_DUPLICATE");
+        }
+        // Release a partially filled queue while its current head is stalled.
+        s_clk.next(8);
+        s_valid = 1;
+        s_data  = 17;
+        s_clk.next(3);
+        s_valid = 0;
+        d_clk.next(8);
+        $assert(d_valid && ram_valid && d_data == 17 && ram_data == 17, "BEFORE_RESET");
+        s_rst.assert();
+        d_rst.assert();
+        d_clk.next(8);
+        $assert(!d_valid && !ram_valid, "RESET_DISCARDS_LIVE_ROWS");
+        s_data  = 29;
+        s_valid = 1;
+        s_clk.next();
+        s_valid = 0;
+        s_clk.next(2);
+        d_clk.next(8);
+        $assert(d_valid && ram_valid && d_data == 29 && ram_data == 29, "RESTART");
+        $finish();
+    }
+}

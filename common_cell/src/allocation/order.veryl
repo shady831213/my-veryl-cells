@@ -1,0 +1,18 @@
+/// Per-key ordering policy for KeyedSlotPool. Append the supplied free row
+/// on issue, expose the current head for lookup_key, and remove it on retire.
+/// The pool owns row allocation; the policy owns queue membership and order.
+pub proto module SlotOrderContract #(
+    param DEPTH     : u32 = 8                                ,
+    param KEY_BITS  : u32 = 1                                ,
+    const INDEX_BITS: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    clk       : input  clock                      ,
+    rst_n     : input  reset_async_low            ,
+    issue     : input  logic                      ,
+    issue_key : input  logic          <KEY_BITS>  ,
+    allocation: input  logic          <INDEX_BITS>,
+    lookup_key: input  logic          <KEY_BITS>  ,
+    found     : output logic                      ,
+    oldest    : output logic          <INDEX_BITS>,
+    retire    : input  logic                      ,
+);

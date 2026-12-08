@@ -1,0 +1,18 @@
+/// Provider contract for Ram1RW. Sample one enabled operation per rising
+/// edge. An enabled read updates read_data after that edge; idle cycles have
+/// no specified output value. For a write, update the bits selected by the
+/// active-high mask. An all-zero mask preserves the word and remains a write.
+/// Use positive dimensions, matching port widths and in-range addresses.
+/// The provider has no content reset.
+pub proto module Ram1RWContract #(
+    /// Number of addressable words. Must be positive.
+    param DEPTH     : u32 = 8                                ,
+    /// Bits per word and per write mask. Must be positive.
+    param WIDTH     : u32 = 32                               ,
+    const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    /// Clock for both reading and writing the shared port.
+    clk : input   clock                   ,
+    /// One enabled word read or masked word write per edge.
+    port: modport RamReadWritePort::memory,
+);

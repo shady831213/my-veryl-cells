@@ -1,0 +1,22 @@
+/// Synchronous RAM read signals. The client supplies enable and a word
+/// address; the memory returns data after the sampling edge of its read
+/// clock. Only an enabled read establishes a result. Capture the result
+/// if downstream backpressure can outlast the response cycle.
+pub interface RamReadPort #(
+    /// Bits in a word address. Match the attached memory's address width.
+    param ADDR_WIDTH: u32 = 3 ,
+    /// Bits in a memory word.
+    param WIDTH     : u32 = 32,
+) {
+    var enable : logic            ;
+    var address: logic<ADDR_WIDTH>;
+    var data   : logic<WIDTH>     ;
+    modport memory {
+        enable : input ,
+        address: input ,
+        data   : output,
+    }
+    modport client {
+        ..converse(memory)
+    }
+}

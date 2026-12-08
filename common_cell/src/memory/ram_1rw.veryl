@@ -1,0 +1,36 @@
+/// One synchronous read or masked write per rising edge through a shared port.
+/// Use positive dimensions, match the port widths, and keep enabled addresses
+/// below `DEPTH`. The selected provider retains unmasked bits on writes.
+/// An enabled read produces data after the edge. Capture that value if the
+/// consumer can stall; a later idle cycle has no specified output.
+///
+/// The example writes A to X with all mask bits set, then reads X. Values
+/// are shown immediately before each rising edge. Shaded data is unspecified.
+///
+/// ```wavedrom
+/// {signal: [
+///   {name: 'clk',          wave: 'n..'},
+///   {name: 'enable',       wave: '1.0'},
+///   {name: 'write_enable', wave: '10.'},
+///   {name: 'address',      wave: '=..', data: ['X']},
+///   {name: 'write_data',   wave: '=xx', data: ['A']},
+///   {name: 'read_data',    wave: 'xx=', data: ['A']}
+/// ]}
+/// ```
+///
+/// There is no content reset. A zero-mask write preserves the word and
+/// produces no read result.
+pub module Ram1RW::<CELL: Ram1RWContract> #(
+    /// Number of addressable words. Must be positive.
+    param DEPTH     : u32 = 8                                ,
+    /// Bits per word and per write mask. Must be positive.
+    param WIDTH     : u32 = 32                               ,
+    const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    /// Clock for both reading and writing the shared port.
+    clk : input   clock                   ,
+    /// One enabled word read or masked word write per edge.
+    port: modport RamReadWritePort::memory,
+) {
+    inst u_ram: CELL #( DEPTH, WIDTH ) ( clk, port );
+}

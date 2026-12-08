@@ -1,44 +1,10 @@
-# Bounded Selection
+# Choosing a row
 
-Both packages require `ENTRIES >= 1`. `Mask` is `logic<ENTRIES>` and `Index` is
-`logic<max(1,clog2(ENTRIES))>`. Inputs must be known binary values at the use point;
-there is no sanitization contract for X/Z.
-
-`BoundedIndex::<ENTRIES>` provides:
-
-- `to_onehot(index) -> Mask`: one bit for an in-range index; zero for an unused
-  encoding in a non-power-of-two width. For ENTRIES=1, index 1 is out of range.
-- `encode_onehot(mask) -> Index`: pure OR encoding, requiring the caller to prove
-  zero/one-hot. Zero returns zero. Multi-hot has no promised index; this is not
-  a priority encoder. Do not use it on arbitrary request masks.
-- `decode(mask) -> Decoded {valid,index}`: checked exactly-one-hot decoding.
-  Zero and multi-hot both return `{0,0}`. This check adds mask/subtraction logic;
-  use it where the input contract actually needs validation.
-
-`IndexMath::next(index, entries)` advances a valid index, wrapping from
-`entries - 1` to zero. Both arguments and the result are unsigned 32-bit
-values. Pass the instance's configured count and narrow the result to its
-cursor width. A one-entry cursor stays at zero. When `entries` is constant,
-the wrap test compares against a constant and the caller selects the result
-bits it needs.
-
-`RoundRobin::<ENTRIES>::select(eligible, cursor) -> Mask` returns zero when no
-candidate is eligible, otherwise the first set bit at/above the inclusive cursor,
-wrapping to the first set bit. An unused cursor encoding starts at zero. The
-result is always zero/one-hot and can feed `encode_onehot` without the checked
-decoder. The caller retains the valid flag (`mask != 0`), advances the cursor on
-the actual grant handshake, wraps at ENTRIES, and freezes held ownership as its
-protocol requires. Eligible flags, cursor registers, admission/fairness policy,
-allocation/release and all ATS table state remain outside these functions.
-
-### Is This Round Robin?
-
-Yes: the function is the **combinational selector for round-robin arbitration**,
-not a complete stateful arbiter. For cursor `c`, it searches in cyclic order
-`c, c+1, ..., ENTRIES-1, 0, ..., c-1`. A priority encoder implements each search
-segment; the rotating starting point makes the resulting policy round robin,
-not fixed lowest-index priority. The existing `RoundRobin::select` name denotes
-this policy; it does not promise an internally stored cursor.
+[BoundedIndex and IndexMath](../src/selection/index.veryl) supply the mask/index
+conversions and cursor arithmetic. [RoundRobin](../src/selection/round_robin.veryl)
+chooses from the current eligibility mask. The caller stores the cursor and
+holds a public offer until it is accepted. With no eligible rows, ignore the
+index and keep the cursor.
 
 For ENTRIES=4 and continuously eligible indices {0,2,3}:
 
@@ -67,43 +33,59 @@ depend on the caller's geometry, fanout and mapped implementation.
 
 ## Insertion Age
 
-`AgeOrder::<ENTRIES>` stores one bit for each unordered pair of rows, for
-`ENTRIES*(ENTRIES-1)/2` flip-flops. Its `insert` input must be zero/one-hot;
-inserting a physical row makes it newer than every other row. `older[i][j]`
-means row j was inserted before row i. The reverse is a wire complement, not
-another stored bit. Reset establishes ascending numerical order.
-
-Liveness remains caller-owned. `AgeSelect::oldest/newest(candidates, older)`
-returns a zero/one-hot choice after masking dead rows. Multiple selection
-purposes share one history, rather than instantiating duplicate age matrices.
-Results use the old history at the sampling edge; insertion changes the next
-cycle's order. There is no queue storage, allocation or lifecycle policy here.
-Different consumers can select the newest matching member or the oldest eligible
-member over the same history without duplicating storage.
-
-The native timestamp oracle checks all 256 subsets of eight rows after reset
-and 32 nonnumeric/reused insertions. This is functional selection evidence,
-not evidence that quadratic relation logic scales without timing tradeoffs.
+Use [AgeOrder and AgeSelect](../src/selection/age_order.veryl) when the owner
+already tracks which rows are live. Several selectors can query one stored
+ordering, for example to find the oldest eligible row and newest matching
+row in the same cycle. The [timestamp-based oracle](../tests/src/selection/age_order.veryl)
+checks all 256 subsets of eight rows after reset and under reused indices.
+AgeSelect inspects the matrix in parallel. Replacing it with a single-port
+RAM would change that interface's combinational latency and port bandwidth.
+RoundRobin holds no row data. A ready/valid slice or mailbox holds only its
+bounded transfer payload. Deep FIFO storage and keyed successor links are
+the cells with independently addressable words suitable for a RAM provider.
 
 ## Keyed slot pool
 
-`KeyedSlotPool #(DEPTH, KEY_BITS)` manages one shared pool with a FIFO for
-each active key. Each allocation returns a physical row index for the caller's
-payload storage. Require positive dimensions.
+Use [KeyedSlotPool](../src/allocation/keyed_slot_pool.veryl) when allocation
+and per-key retirement must share ownership of the same rows. Keep payload
+storage outside the cell. Drive the two ports independently, using their
+values immediately before each rising edge.
 
-| At the sampling edge | Effect |
-| --- | --- |
-| `issue && available` | Append `allocation` to the FIFO for `issue_key`. |
-| `retire && found` | Remove `oldest` from the FIFO for `lookup_key`. |
-| Both | Remove the old head and append the new row, including when the keys match. |
-| Reset | Invalidate all rows. |
+| Port | Inspect | Commit at the rising edge | If blocked |
+| --- | --- | --- | --- |
+| Issue | Offer a key with `issue_valid`. | When `issue_valid && issue_ready`, capture `allocation` and reserve or write the payload row. | Hold valid and key until accepted. The pool supplies backpressure directly through `issue_ready`. |
+| Lookup/retire | Drive `lookup_key`; `found` qualifies the payload row `oldest`. | Assert `retire` after the consumer accepts the payload or no longer needs the row. | On a miss, drive `retire=0`. On a stalled hit, leave the head in the pool. |
 
-The caller asserts `issue` only when `available` and `retire` only when
-`found`. Both outputs describe occupancy before the edge. A full pool can
-retire one row and admit the next request on the following cycle. Any free
-row is a legal allocation. Sample `oldest` only when `found` is set.
+A lookup can inspect the head any number of times. Only a retire releases it.
+If the pool is full and a retirement commits, capacity returns **after** the
+edge. The issue and lookup keys may differ. An issue and a retirement can
+commit together when both were eligible
+before the edge. Reset drops all row ownership; coordinate external payload
+users before reusing their rows.
 
-Each row stores its key, successor index, and live/head/tail bits. Combinational
-row comparisons locate a free row and the matching head and tail. The pool
-adds no payload storage or pipeline register. Capacity scales with `DEPTH`
-independently of the number of representable keys.
+The default [SparseSlotOrder](../src/allocation/sparse_order.veryl) searches
+per-row head and tail flags. For many rows and a small key space, select
+[RamSlotOrder](../src/allocation/ram_order.veryl) with an implementation of
+[Ram1R1WContract](../src/memory/contract/ram_1r1w.veryl):
+
+```veryl
+alias module Directory = common_cell::RamSlotOrder::<tech_cell_generic::Ram1R1W>;
+inst pool: common_cell::KeyedSlotPool::<Directory> #( DEPTH: 256, KEY_BITS: 4 ) (
+    clk, rst_n, issue_valid, issue_key, issue_ready, allocation, lookup_key, found, oldest, retire,
+);
+```
+
+Both policies use the pool's single free-row bitmap and allocator.
+
+For example, 256 slots with 16 keys need a 256 × 8 link RAM and a
+16-entry directory. Each edge can append to a tail and read a retiring
+head's successor. When both ports are active the addresses are distinct:
+the retiring head has a successor, so it cannot be any queue's tail.
+The RAM result supplies the new head in the following cycle, including
+for a second retire of the same key. The integrator must time the path
+from the RAM output through head selection back to the RAM address.
+
+The register implementation scales with live-row capacity even for wide,
+sparse keys. The RAM implementation pays for every possible key encoding
+and retains a free-row search across the pool. Compare both at the actual
+row count, key width and memory macro before choosing by area or frequency.

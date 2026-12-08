@@ -1,0 +1,38 @@
+/// Dual-clock RAM with one synchronous read port and one masked write port.
+/// The caller publishes completed writes to the reader across the clock
+/// boundary and excludes same-address read/write collisions throughout the
+/// provider's physical collision aperture. There is no cross-clock forwarding.
+///
+/// The example writes A to X on a write edge. After the caller's handoff,
+/// the reader samples X on a read edge and sees A after that edge. The gap
+/// represents caller-controlled separation; the clocks have no required ratio.
+///
+/// ```wavedrom
+/// {signal: [
+///   ['write_clk domain', {name: 'write accepted', wave: '10|...'},
+///                        {name: 'write data', wave: '=x|...', data: ['A']}],
+///   ['read_clk domain',  {name: 'read accepted', wave: '0.|10.'},
+///                        {name: 'sampled read data', wave: 'x.|x=x', data: ['A']}]
+/// ]}
+/// ```
+///
+/// Use positive dimensions, matched port widths and in-range enabled
+/// addresses. Capture the read result if needed beyond its response cycle.
+pub module Ram1R1WAsync::<CELL: Ram1R1WAsyncContract> #(
+    /// Number of addressable words. Must be positive.
+    param DEPTH     : u32 = 8                                ,
+    /// Bits per word and per write mask. Must be positive.
+    param WIDTH     : u32 = 32                               ,
+    const ADDR_WIDTH: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    /// Samples read_port.
+    read_clk  : input   'r clock               ,
+    /// Samples write_port independently of read_clk.
+    write_clk : input   'w clock               ,
+    /// Read enable and word address in, synchronous read data out.
+    read_port : modport 'r RamReadPort::memory ,
+    /// Write enable, word address, data and active-high bit mask.
+    write_port: modport 'w RamWritePort::memory,
+) {
+    inst u_ram: CELL #( DEPTH, WIDTH ) ( read_clk, write_clk, read_port, write_port );
+}

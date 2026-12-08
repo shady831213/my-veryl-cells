@@ -1,0 +1,135 @@
+/// Register-cut choices for ReadyValidSlice. Bypass connects both directions
+/// combinationally; Forward registers VALID/data, Reverse cuts the READY
+/// path, and Full cuts both paths.
+pub package ReadyValid {
+    enum SliceMode {
+        Bypass,
+        Forward,
+        Reverse,
+        Full,
+    }
+}
+
+/// Single-clock ready/valid transport. Each interface transfers on a rising
+/// edge with VALID and READY high. A stalled source holds VALID and data.
+/// `occupied` indicates at least one stored beat. Bypass always reports zero.
+///
+/// | Mode | Capacity (beats) | Earliest output transfer after input acceptance |
+/// | --- | ---: | --- |
+/// | Bypass | 0 | Same edge |
+/// | Forward | 1 | Next edge |
+/// | Reverse | 1 | Same edge |
+/// | Full | 2 | Next edge |
+///
+/// All four modes sustain one beat per clock with a ready destination.
+/// In this Full-mode trace, A stalls at the output while the slice accepts B
+/// into its spill row. When A drains, READY at the input is still low for
+/// that edge. The destination can accept B on the next edge without a bubble.
+/// Shaded data is invalid. Read the values at each rising edge.
+///
+/// ```wavedrom
+/// {signal: [
+///   {name: 'clk',     wave: 'n.....'},
+///   {name: 's_valid', wave: '1....0'},
+///   {name: 's_data',  wave: '===..x', data: ['A','B','C']},
+///   {name: 's_ready', wave: '1.0.1.'},
+///   {name: 'm_valid', wave: '01....'},
+///   {name: 'm_data',  wave: 'x=..==', data: ['A','B','C']},
+///   {name: 'm_ready', wave: '10.1..'}
+/// ]}
+/// ```
+///
+/// Reset discards stored beats. Synchronize deassertion to `clk` and fence
+/// traffic at the endpoints; Bypass and an empty Reverse can pass an input
+/// offer combinationally during reset.
+pub module ReadyValidSlice #(
+    /// Type of one beat.
+    param TYPE: type                  = logic<1>                   ,
+    /// Selects the forward and reverse register cuts.
+    param MODE: ReadyValid::SliceMode = ReadyValid::SliceMode::Full,
+) (
+    /// Sampling clock. Transfers occur on its rising edge.
+    clk     : input  clock          ,
+    /// Active-low asynchronous reset. Synchronize its release to clk.
+    rst_n   : input  reset_async_low,
+    /// The source is offering s_data.
+    s_valid : input  logic          ,
+    /// The slice can accept the offered beat.
+    s_ready : output logic          ,
+    /// Source payload, held stable while s_valid is high and s_ready is low.
+    s_data  : input  TYPE           ,
+    /// A beat is available to the destination.
+    m_valid : output logic          ,
+    /// The destination can consume the beat.
+    m_ready : input  logic          ,
+    /// Payload of the output offer.
+    m_data  : output TYPE           ,
+    /// At least one beat is stored inside the slice.
+    occupied: output logic          ,
+) {
+    if MODE == ReadyValid::SliceMode::Bypass :g_bypass {
+        assign s_ready  = m_ready;
+        assign m_valid  = s_valid;
+        assign m_data   = s_data;
+        assign occupied = 0;
+    } else if MODE == ReadyValid::SliceMode::Forward :g_forward {
+        var stored: logic;
+        var data  : TYPE ;
+        assign s_ready  = !stored || m_ready;
+        assign m_valid  = stored;
+        assign m_data   = data;
+        assign occupied = stored;
+        always_ff {
+            if_reset {
+                stored = 0;
+            } else if s_ready {
+                stored = s_valid;
+            }
+        }
+        always_ff {
+            if s_ready && s_valid {
+                data = s_data;
+            }
+        }
+    } else if MODE == ReadyValid::SliceMode::Reverse :g_reverse {
+        var stored: logic;
+        var data  : TYPE ;
+        assign s_ready  = !stored;
+        assign m_valid  = stored || s_valid;
+        assign m_data   = if stored ? data : s_data;
+        assign occupied = stored;
+        always_ff {
+            if_reset {
+                stored = 0;
+            } else if stored {
+                if m_ready {
+                    stored = 0;
+                }
+            } else if s_valid && !m_ready {
+                stored = 1;
+            }
+        }
+        always_ff {
+            if !stored && s_valid && !m_ready {
+                data = s_data;
+            }
+        }
+    } else :g_full {
+        inst storage: $std::slicer #(
+            TYPE          : TYPE,
+            STAGES        : 1   ,
+            FULL_BANDWIDTH: true,
+        ) (
+            i_clk  : clk    ,
+            i_rst  : rst_n  ,
+            i_valid: s_valid,
+            o_ready: s_ready,
+            i_data : s_data ,
+            o_valid: m_valid,
+            i_ready: m_ready,
+            o_data : m_data ,
+        );
+        // The std head-valid covers both occupied states, including its spill row.
+        assign occupied = m_valid;
+    }
+}

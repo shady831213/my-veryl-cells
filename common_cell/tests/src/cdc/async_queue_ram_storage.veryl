@@ -1,0 +1,52 @@
+// The provider drives zero when idle. The FIFO storage contract requires the
+// last word to remain visible, including a nonzero configured output reset.
+#[test(async_queue_ram_reset_and_hold)]
+module AsyncQueueRamStorageTest {
+    inst writer:    $tb::clock_gen #( period: 10 );
+    inst reader:    $tb::clock_gen #( period: 14 );
+    var rst : 'r reset_async_low    ;
+    var wr  : 'w logic              ;
+    var rd  : 'r logic              ;
+    var word: 'r logic          <16>;
+    inst storage: common_cell::AsyncQueueRamStorage::<tech_cell_generic::Ram1R1WAsync> #(
+        WIDTH             : 16      ,
+        DEPTH             : 4       ,
+        USE_OUT_DATA_RESET: true    ,
+        INITIAL_OUT_DATA  : 16'hcafe,
+    ) (
+        write_clk    : writer  ,
+        write_enable : wr      ,
+        write_address: 2'd1    ,
+        write_data   : 16'h735b,
+        read_clk     : reader  ,
+        read_reset   : rst     ,
+        read_enable  : rd      ,
+        read_address : 2'd1    ,
+        read_data    : word    ,
+    );
+    initial {
+        wr  = 0;
+        rd  = 0;
+        rst = 0;
+        reader.next();
+        $assert(word == 16'hcafe, "RESET_VALUE");
+        rst = 1;
+        wr  = 1;
+        writer.next();
+        wr  = 0;
+        rd  = 1;
+        reader.next();
+        $assert(word == 16'h735b, "SYNCHRONOUS_READ");
+        rd = 0;
+        reader.next(4);
+        $assert(word == 16'h735b, "IDLE_HOLD");
+        rd  = 1;
+        rst = 0;
+        reader.next();
+        $assert(word == 16'hcafe, "RESET_OVERRIDES_READ");
+        rst = 1;
+        reader.next();
+        $assert(word == 16'h735b, "ROWS_SURVIVE_OUTPUT_RESET");
+        $finish();
+    }
+}

@@ -1,0 +1,29 @@
+/// Single RAM port for one operation per enabled rising edge. write_enable
+/// selects a bit-masked write at the word address; otherwise the memory
+/// returns read_data after that edge. An all-zero write_mask preserves the
+/// word and produces no read result. The client supplies enable, address,
+/// write_enable, write_data and write_mask.
+pub interface RamReadWritePort #(
+    /// Bits in a word address. Match the attached memory's address width.
+    param ADDR_WIDTH: u32 = 3 ,
+    /// Bits in a memory word.
+    param WIDTH     : u32 = 32,
+) {
+    var enable      : logic            ;
+    var write_enable: logic            ;
+    var address     : logic<ADDR_WIDTH>;
+    var write_data  : logic<WIDTH>     ;
+    var write_mask  : logic<WIDTH>     ;
+    var read_data   : logic<WIDTH>     ;
+    modport memory {
+        enable      : input ,
+        write_enable: input ,
+        address     : input ,
+        write_data  : input ,
+        write_mask  : input ,
+        read_data   : output,
+    }
+    modport client {
+        ..converse(memory)
+    }
+}

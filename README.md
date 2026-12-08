@@ -14,13 +14,11 @@ selection, instance bindings and physical qualification. Loading a constraint
 package does not apply exceptions or waive findings. Optional resource declarations
 do not require a particular project flow or the `my-veryl` repository.
 
-Use a compatible Veryl compiler on PATH. Local development of the RAM contracts and providers
-uses native root dependency overrides and currently requires the temporary
-`0.22.1-generic-wide-struct-override` recipe from
-[my-veryl](https://github.com/shady831213/my-veryl), or an upstream compiler with
-the corresponding fix. Published consumption does not use those local overrides
-and keeps each project's qualified compiler. See [qualification](QUALIFICATION.md).
-The library does not download a compiler or change its consumer's toolchain.
+The library tests use the `upstream-7e5c4e61-generic-struct` compiler
+recipe from [my-veryl](https://github.com/shady831213/my-veryl). It embeds
+the official Veryl standard library. Library tests select the local common
+cells and RAM provider through native root dependency overrides. Consumers
+choose their own compatible compiler and use the published package versions.
 
 ```sh
 cd common_cell/tests

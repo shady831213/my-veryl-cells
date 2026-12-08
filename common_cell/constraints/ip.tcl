@@ -1,11 +1,11 @@
 # Veryl package entry: definitions only, no design mutation or inherited waiver.
 foreach file {objects.tcl duplex_mailbox.tcl async_queue.tcl} {
-    source [file join [file dirname [info script]] $file]
+    source [file join [file dirname [info script]] cdc $file]
 }
 proc common_cell_cdc::validate {spec} {
     switch -- [dict get $spec cell] {
         DuplexMailbox {}
-        AsyncQueue {
+        AsyncQueue - RamAsyncQueue {
             set depth [dict get $spec depth]
             if {![string is integer -strict $depth] || $depth < 4 || ($depth & ($depth-1))!=0} {
                 error "CDC_QUEUE_DEPTH: require a power of two >=4"
@@ -22,8 +22,8 @@ proc common_cell_cdc::describe {scope source destination spec} {
             set paths [duplex_paths $scope $source $destination $budget]
             set chains [duplex_chains $scope $source $destination]
         }
-        AsyncQueue {
-            set paths [async_queue_paths $scope $source $destination $budget]
+        AsyncQueue - RamAsyncQueue {
+            set paths [async_queue_paths $scope $source $destination $budget [dict get $spec cell]]
             set chains [async_queue_chains $scope $source $destination [dict get $spec depth]]
         }
     }

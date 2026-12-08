@@ -1,0 +1,63 @@
+/// Payload storage binding for AsyncQueue. The FIFO owns addresses, read-ahead
+/// and publication. CELL supplies one independently clocked write port and one
+/// synchronous read port. Its output may expire after a single read cycle.
+/// Retain the last word during a stall without adding a read-latency cycle.
+pub module AsyncQueueRamStorage::<CELL: Ram1R1WAsyncContract> #(
+    param WIDTH             : u32          = 8            ,
+    param DEPTH             : u32          = 16           ,
+    param USE_OUT_DATA_RESET: bbool        = false        ,
+    param INITIAL_OUT_DATA  : logic<WIDTH> = 0            ,
+    const ADDRESS_BITS      : u32          = $clog2(DEPTH),
+) (
+    write_clk    : input  's clock              ,
+    write_enable : input  's logic              ,
+    write_address: input  's logic<ADDRESS_BITS>,
+    write_data   : input  's logic<WIDTH>       ,
+    read_clk     : input  'd clock              ,
+    read_reset   : input  'd reset              ,
+    read_enable  : input  'd logic              ,
+    read_address : input  'd logic<ADDRESS_BITS>,
+    read_data    : output 'd logic<WIDTH>       ,
+) {
+    inst writer: 's RamWritePort #( ADDR_WIDTH: $clog2(DEPTH), WIDTH );
+    inst reader: 'd RamReadPort #( ADDR_WIDTH: $clog2(DEPTH), WIDTH );
+    assign writer.enable  = write_enable;
+    assign writer.address = write_address;
+    assign writer.data    = write_data;
+    assign writer.mask    = '1;
+    assign reader.enable  = read_enable;
+    assign reader.address = read_address;
+    inst ram: CELL #(
+        DEPTH  ,
+        WIDTH  ,
+    ) (
+        read_clk          ,
+        write_clk         ,
+        read_port : reader,
+        write_port: writer,
+    );
+
+    var from_ram: 'd logic       ;
+    var held    : 'd logic<WIDTH>;
+    if USE_OUT_DATA_RESET :g_hold {
+        always_ff (read_clk, read_reset) {
+            if_reset {
+                from_ram = 0;
+                held     = INITIAL_OUT_DATA;
+            } else {
+                from_ram = read_enable;
+                if from_ram && !read_enable {
+                    held = reader.data;
+                }
+            }
+        }
+    } else {
+        always_ff (read_clk) {
+            from_ram = read_enable;
+            if from_ram && !read_enable {
+                held = reader.data;
+            }
+        }
+    }
+    assign read_data = if from_ram ? reader.data : held;
+}

@@ -1,0 +1,64 @@
+/// Register ordering for KeyedSlotPool. Queue ends carry their key;
+/// lookup compares all rows in parallel. Area scales with row count
+/// independently of the number of possible key values.
+pub module SparseSlotOrder for SlotOrderContract #(
+    param DEPTH     : u32 = 8                                ,
+    param KEY_BITS  : u32 = 1                                ,
+    const INDEX_BITS: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    clk       : input  clock                      ,
+    rst_n     : input  reset_async_low            ,
+    issue     : input  logic                      ,
+    issue_key : input  logic          <KEY_BITS>  ,
+    allocation: input  logic          <INDEX_BITS>,
+    lookup_key: input  logic          <KEY_BITS>  ,
+    found     : output logic                      ,
+    oldest    : output logic          <INDEX_BITS>,
+    retire    : input  logic                      ,
+) {
+    var first    : logic<DEPTH>             ;
+    var last     : logic<DEPTH>             ;
+    var keys     : logic<KEY_BITS>   [DEPTH];
+    var successor: logic<INDEX_BITS> [DEPTH];
+    var append   : logic<DEPTH>             ;
+    always_comb {
+        found  = 0;
+        oldest = 0;
+        for row in 0..DEPTH {
+            if first[row] && keys[row] == lookup_key {
+                oldest = row as INDEX_BITS;
+                found  = 1;
+            }
+        }
+    }
+    always_comb {
+        for row in 0..DEPTH {
+            append[row] = last[row] && keys[row] == issue_key && !(retire && oldest == row);
+        }
+    }
+    always_ff (clk, rst_n) {
+        if_reset {
+            first = 0;
+            last  = 0;
+        } else {
+            if retire {
+                first[oldest] = 0;
+                last[oldest]  = 0;
+                if !last[oldest] {
+                    first[successor[oldest]] = 1;
+                }
+            }
+            if issue {
+                for row in 0..DEPTH {
+                    if append[row] {
+                        last[row]      = 0;
+                        successor[row] = allocation;
+                    }
+                }
+                first[allocation] = !(|append);
+                last[allocation]  = 1;
+                keys[allocation]  = issue_key;
+            }
+        }
+    }
+}

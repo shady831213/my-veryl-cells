@@ -1,6 +1,6 @@
 [project]
 name = "common_cell"
-version = "0.2.0"
+version = "0.3.0"
 repository = "https://github.com/shady831213/my-veryl-cells"
 license = "MIT OR Apache-2.0"
 
@@ -8,9 +8,12 @@ license = "MIT OR Apache-2.0"
 sources = ["src"]
 target = {type = "directory", path = "target"}
 
+[doc]
+path = "target/doc"
+
 [metadata.rtl_flow]
 entry = "constraints/ip.tcl"
-files = ["verification/cdc_custody.sv", "verification/ready_valid.sv"]
+files = ["verification/cdc/duplex_mailbox.sv", "verification/cdc/async_queue.sv", "verification/stream/ready_valid.sv"]
 
 [publish]
 register = false

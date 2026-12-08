@@ -26,7 +26,7 @@ The four modes follow the forward/reverse register-cut classification used in
 the SMMU implementation. This is a reference for observable interface behavior,
 not a copy of its cells or a claim of identical internal storage/placement.
 Our Full mode delegates to the pinned Veryl standard-library slicer; the other
-three modes are expressed directly in `src/ready_valid_slice.veryl`.
+three modes are expressed directly in [ReadyValidSlice](../src/stream/ready_valid_slice.veryl).
 
 ### Timing Examples
 
@@ -90,7 +90,7 @@ After E5 all examples are empty. Reset is not shown; its discard and external
 fencing requirements are described below.
 
 These are RTL-derived edge traces, not captured simulator waveforms. Native
-`tests/src/slice_matrix.veryl` separately checks exact capacity/latency, same-edge
+[SliceMatrixTest](../tests/src/stream/slice_matrix.veryl) separately checks exact capacity/latency, same-edge
 replacement, registered-READY recovery, sustained II1 and pressure/reset behavior.
 
 ### Storage And Simultaneous Events

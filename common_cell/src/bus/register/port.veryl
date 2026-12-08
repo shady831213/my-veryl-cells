@@ -1,4 +1,8 @@
-// One register operation, with byte address, byte enables and data in the lanes of the selected 32/64-bit port.
+/// Types for one byte-addressed register transaction. `Request.write` selects
+/// a write; `strobe[i]` enables byte lane i of the 64-bit data container.
+/// A 32-bit access uses the low four lanes. `wide` identifies a 64-bit port.
+/// `Response` carries read data and the two-bit SUCCESS (00), ACCESS_ERROR (10)
+/// or UNMAPPED (11) status.
 pub package RegisterBus::<ADDRESS_BITS: u32 = 32> {
     struct Request {
         write  : logic              ,
@@ -16,7 +20,14 @@ pub package RegisterBus::<ADDRESS_BITS: u32 = 32> {
     const UNMAPPED    : logic<2> = 2'b11;
 }
 
+/// Ready/valid register requests and responses. The master holds a request
+/// stable until request_valid and request_ready coincide at a rising edge.
+/// The slave applies register side effects once on acceptance, then supplies
+/// one response and holds it stable until response_ready. The connecting
+/// modules supply the clock. `REQUEST` defaults to a 32-bit byte address;
+/// select `RegisterBus::<N>::Request` to use an N-bit address.
 pub interface RegisterPort #(
+    /// Request payload type; its address width must match the frontend.
     param REQUEST: type = RegisterBus::Request,
 ) {
     var request_valid : logic                ;

@@ -1,0 +1,70 @@
+/// Binary index and one-hot mask conversions for `ENTRIES >= 1`.
+/// `Index` has at least one bit. `Mask` has exactly one bit per entry.
+/// Use known binary inputs. For three entries, index 3 maps to an empty mask.
+///
+/// | Function | Result |
+/// | --- | --- |
+/// | `to_onehot(index)` | One bit for an in-range index, otherwise zero. |
+/// | `encode_onehot(mask)` | Index for a one-hot mask, or zero for an empty mask. The caller excludes multi-hot input. |
+/// | `decode(mask)` | `{valid, index}` for exactly one set bit. Empty and multi-hot masks yield `{0, 0}`. |
+pub package BoundedIndex::<ENTRIES: u32> {
+    const INDEX_WIDTH: u32                = if ENTRIES >: 1 ? $clog2(ENTRIES) : 1;
+    type Mask        = logic<ENTRIES>    ;
+    type Index       = logic<INDEX_WIDTH>;
+    struct Decoded {
+        valid: logic,
+        index: Index,
+    }
+
+    /// Sets the addressed bit, or returns zero for an out-of-range encoding.
+    function to_onehot (
+        index: input Index,
+    ) -> Mask {
+        var result: Mask;
+        result = '0;
+        for i in 0..ENTRIES {
+            result[i] = (index as u32) == i;
+        }
+        return result;
+    }
+
+    /// Encodes a zero/one-hot mask. Zero returns index zero; multi-hot input is outside the contract.
+    function encode_onehot (
+        mask: input Mask,
+    ) -> Index {
+        var result: Index;
+        result = '0;
+        for digit in 0..INDEX_WIDTH {
+            for i in 0..ENTRIES {
+                if ((i >> digit) & 1) != 0 {
+                    result[digit] |= mask[i];
+                }
+            }
+        }
+        return result;
+    }
+
+    /// Returns a valid index for an exactly one-hot mask. Both invalid cases return index zero.
+    function decode (
+        mask: input Mask,
+    ) -> Decoded {
+        var result      : Decoded;
+        result.valid = mask != 0 && (mask & (mask - (1 as Mask))) == 0;
+        result.index = if result.valid ? encode_onehot(mask) : '0;
+        return result;
+    }
+}
+
+/// Wraparound arithmetic for a caller-owned cursor. Pass the entry count
+/// directly, including when it comes from a module instance parameter.
+/// `next(i, 3)` advances through 0, 1, 2, 0. A single-entry cursor stays at zero.
+/// `next` takes and returns `u32` and requires `index < entries`.
+pub package IndexMath {
+    /// Returns the successor modulo `entries`. Requires `entries >= 1` and `index < entries`.
+    function next (
+        index  : input u32,
+        entries: input u32,
+    ) -> u32 {
+        return if index == entries - 1 ? 0 : index + 1;
+    }
+}

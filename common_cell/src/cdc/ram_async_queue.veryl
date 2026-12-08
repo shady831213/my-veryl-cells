@@ -1,0 +1,66 @@
+/// AsyncQueue ready/valid ports with an explicit dual-clock RAM provider.
+/// Both queue variants instantiate the same FIFO pointer controller at
+/// `queue`, so pointer synchronizers and their integration paths are shared.
+pub module RamAsyncQueue::<CELL: Ram1R1WAsyncContract> #(
+    /// Payload stored per entry.
+    param TYPE: type = logic<8>,
+    /// FIFO capacity in entries, a power of two of at least four.
+    param DEPTH: u32 = 16,
+) (
+    /// Clock of the source-side interface.
+    s_clk: input 's clock,
+    /// Source-domain cold reset, released synchronously to s_clk.
+    s_rst_n: input 's reset_async_low,
+    /// The producer is offering an entry.
+    s_valid: input 's logic,
+    /// Source-domain space is available.
+    s_ready: output 's logic,
+    /// Entry to enqueue on the source handshake.
+    s_data: input 's TYPE,
+    /// Clock of the destination-side interface.
+    d_clk: input 'd clock,
+    /// Destination-domain cold reset, released synchronously to d_clk.
+    d_rst_n: input 'd reset_async_low,
+    /// An entry is available at the destination.
+    d_valid: output 'd logic,
+    /// The consumer can take the head entry.
+    d_ready: input 'd logic,
+    /// Head entry, held stable during a destination stall.
+    d_data: output 'd TYPE,
+) {
+    var write_enable : 's logic               ;
+    var write_address: 's logic<$clog2(DEPTH)>;
+    var read_enable  : 'd logic               ;
+    var read_address : 'd logic<$clog2(DEPTH)>;
+    inst queue: AsyncQueueControl #(
+        DEPTH  ,
+    ) (
+        s_clk          ,
+        s_rst_n        ,
+        s_valid        ,
+        s_ready        ,
+        write_enable   ,
+        write_address  ,
+        d_clk          ,
+        d_rst_n        ,
+        d_valid        ,
+        d_ready        ,
+        read_enable    ,
+        read_address   ,
+    );
+
+    inst storage: AsyncQueueRamStorage::<CELL> #(
+        WIDTH: $bits(TYPE),
+        DEPTH             ,
+    ) (
+        write_clk    : s_clk  ,
+        write_enable          ,
+        write_address         ,
+        write_data   : s_data ,
+        read_clk     : d_clk  ,
+        read_reset   : d_rst_n,
+        read_enable           ,
+        read_address          ,
+        read_data    : d_data ,
+    );
+}

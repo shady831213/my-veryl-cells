@@ -1,8 +1,36 @@
-// AW/W are independent. Each direction keeps its credit until the AXI response is consumed.
+/// Bridges a 32- or 64-bit AXI4-Lite slave to one RegisterPort. The request
+/// address width must match the AXI byte address width. AW, W and AR each
+/// have one entry. A write becomes eligible once both AW and W have arrived.
+/// A complete write and a read share one active register transaction and
+/// alternate preference when both are eligible. Each AXI direction keeps
+/// its own credit until B or R is accepted.
+///
+/// This example starts idle. W arrives before AW. The target accepts the
+/// write and returns status; the frontend holds BVALID while BREADY is low.
+/// The rows marked “fire” identify transfers on the rising edge.
+///
+/// ```wavedrom
+/// {signal: [
+///   {name: 'clk',           wave: 'n......'},
+///   {name: 'W fire',        wave: '10.....'},
+///   {name: 'AW fire',       wave: '010....'},
+///   {name: 'request fire',  wave: '0..10..'},
+///   {name: 'response fire', wave: '0...10.'},
+///   {name: 'BVALID',        wave: '0....1.'},
+///   {name: 'BREADY',        wave: '0.....1'}
+/// ]}
+/// ```
+///
+/// Reset clears buffered beats and outstanding state. Coordinate reset with
+/// both peers and drain live traffic before a warm reset.
 pub module AxiLiteRegisterFrontend::<B: $std::axi4_lite_prototype> (
+    /// Sampling clock. Transfers occur on its rising edge.
     clk  : input   clock                         ,
+    /// Active-low asynchronous reset of buffered beats and transaction credits.
     rst_n: input   reset_async_low               ,
+    /// Slave port, with independent AW, W and AR acceptance.
     axi  : modport $std::axi4_lite_if::<B>::slave,
+    /// Master port to the register target, with one active request at a time.
     core : modport RegisterPort::master          ,
 ) {
     initial {

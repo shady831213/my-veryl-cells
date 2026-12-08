@@ -1,0 +1,101 @@
+/// Dense directory for KeyedSlotPool. Each key has a valid bit and head
+/// and tail indices. A synchronous DEPTH-word 1R1W provider stores links.
+/// The returned successor bypasses the directory for consecutive retires.
+/// Reset invalidates queue membership and pending reads.
+///
+/// Here the selected key already holds A, B and C. Read the values at
+/// each rising edge. The first two retires use the RAM on consecutive
+/// edges. While retirement pauses, C is captured in the directory and
+/// remains visible after the RAM output expires.
+///
+/// ```wavedrom
+/// {signal: [
+///   {name: 'clk',              wave: 'n....'},
+///   {name: 'retire',           wave: '1.010'},
+///   {name: 'found',            wave: '1...0'},
+///   {name: 'oldest',           wave: '===.x', data: ['A','B','C']},
+///   {name: 'link_read.enable', wave: '1.0..'},
+///   {name: 'link_read.data',   wave: 'x==x.', data: ['B','C']}
+/// ]}
+/// ```
+pub module RamSlotOrder::<CELL: Ram1R1WContract> for SlotOrderContract #(
+    param DEPTH     : u32 = 8                                ,
+    param KEY_BITS  : u32 = 1                                ,
+    const INDEX_BITS: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    clk       : input  clock                      ,
+    rst_n     : input  reset_async_low            ,
+    issue     : input  logic                      ,
+    issue_key : input  logic          <KEY_BITS>  ,
+    allocation: input  logic          <INDEX_BITS>,
+    lookup_key: input  logic          <KEY_BITS>  ,
+    found     : output logic                      ,
+    oldest    : output logic          <INDEX_BITS>,
+    retire    : input  logic                      ,
+) {
+    const KEYS: u32 = 1 << KEY_BITS;
+    initial {
+        if DEPTH == 0 || KEY_BITS == 0 || KEY_BITS >= 32 {
+            $fatal(1, "RamSlotOrder requires positive DEPTH and 1..31 KEY_BITS");
+        }
+    }
+    var nonempty  : logic<KEYS>             ;
+    var head      : logic<INDEX_BITS> [KEYS];
+    var tail      : logic<INDEX_BITS> [KEYS];
+    var link_valid: logic                   ;
+    var link_key  : logic<KEY_BITS>         ;
+    inst link_read : RamReadPort #( ADDR_WIDTH: INDEX_BITS, WIDTH: INDEX_BITS );
+    inst link_write: RamWritePort #( ADDR_WIDTH: INDEX_BITS, WIDTH: INDEX_BITS );
+    inst links: CELL #(
+        DEPTH            ,
+        WIDTH: INDEX_BITS,
+    ) (
+        clk                   ,
+        read_port : link_read ,
+        write_port: link_write,
+    );
+
+    assign found  = nonempty[lookup_key];
+    assign oldest = if !found ? 0 : if link_valid && link_key == lookup_key ? link_read.data : head[lookup_key];
+    let remove_last: logic = retire && oldest == tail[lookup_key];
+    let start_queue: logic = issue && (!nonempty[issue_key] || (remove_last && issue_key == lookup_key));
+
+    // A read addresses a head that has a successor. A write addresses a tail.
+    // These are distinct live rows even when both operations use the same key.
+    assign link_read.enable   = retire && !remove_last;
+    assign link_read.address  = oldest;
+    assign link_write.enable  = issue && !start_queue;
+    assign link_write.address = tail[issue_key];
+    assign link_write.data    = allocation;
+    assign link_write.mask    = '1;
+
+    always_ff (clk, rst_n) {
+        if_reset {
+            nonempty   = 0;
+            link_valid = 0;
+        } else {
+            link_valid = link_read.enable;
+            if remove_last {
+                nonempty[lookup_key] = 0;
+            }
+            if issue {
+                nonempty[issue_key] = 1;
+            }
+        }
+    }
+    always_ff (clk) {
+        if link_read.enable {
+            link_key = lookup_key;
+        }
+        // Capture the returned link before an idle RAM cycle can discard it.
+        if link_valid {
+            head[link_key] = link_read.data;
+        }
+        if start_queue {
+            head[issue_key] = allocation;
+        }
+        if issue {
+            tail[issue_key] = allocation;
+        }
+    }
+}

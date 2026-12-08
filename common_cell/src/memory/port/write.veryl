@@ -1,0 +1,24 @@
+/// Synchronous RAM write signals. With enable high at the write clock's
+/// rising edge, data replaces the selected bits at the word address. Each
+/// active-high mask bit controls one data bit. An all-zero mask preserves
+/// the word. The port carries no ready signal.
+pub interface RamWritePort #(
+    /// Bits in a word address. Match the attached memory's address width.
+    param ADDR_WIDTH: u32 = 3 ,
+    /// Bits in a memory word.
+    param WIDTH     : u32 = 32,
+) {
+    var enable : logic            ;
+    var address: logic<ADDR_WIDTH>;
+    var data   : logic<WIDTH>     ;
+    var mask   : logic<WIDTH>     ;
+    modport memory {
+        enable : input,
+        address: input,
+        data   : input,
+        mask   : input,
+    }
+    modport client {
+        ..converse(memory)
+    }
+}

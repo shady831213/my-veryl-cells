@@ -1,0 +1,97 @@
+/// Two independent, one-message CDC mailboxes. Requests travel from s to d;
+/// responses use the same protocol from d to s. The caller associates each
+/// response with its request.
+///
+/// On the request lane the source drives s_valid/s_request and the destination
+/// drives d_ready. On the response lane the destination drives d_response_valid
+/// and d_response, and the source drives s_response_ready. Each lane transfers
+/// only on a local rising edge with VALID and READY high.
+/// Keep the offered payload and VALID stable while stalled. After acceptance
+/// the sender regains capacity when the receiver has consumed the message
+/// and its acknowledgement has crossed back. In the request example below
+/// the gaps stand for variable crossing latency; columns show local samples
+/// in causal order, independent of clock ratio. The response lane can run throughout.
+///
+/// ```wavedrom
+/// {signal: [
+///   ['s_clk domain', {name: 's_valid', wave: '10.|...|..'},
+///                    {name: 's_ready', wave: '10.|...|1.'}],
+///   ['d_clk domain', {name: 'd_valid', wave: '0..|1..|0.'},
+///                    {name: 'd_request', wave: 'x..|=..|x.', data: ['A']},
+///                    {name: 'd_ready', wave: '0..|0.1|..'}]
+/// ]}
+/// ```
+///
+/// Assert both resets together; release each synchronously to its clock.
+/// A released sender may accept one message while its peer is still in reset.
+/// Coordinate warm reset and drain outside the mailbox.
+pub module DuplexMailbox #(
+    /// Payload type from the source clock domain to the destination.
+    param REQUEST_TYPE : type = logic<1>,
+    /// Payload type from the destination clock domain back to the source.
+    param RESPONSE_TYPE: type = logic<1>,
+) (
+    /// Clock of the source-side interface.
+    s_clk           : input  's clock          ,
+    /// Source-domain cold reset, released synchronously to s_clk.
+    s_rst_n         : input  's reset_async_low,
+    /// The source offers a request.
+    s_valid         : input  's logic          ,
+    /// The request mailbox can accept a message.
+    s_ready         : output 's logic          ,
+    /// Request payload sampled on the source handshake.
+    s_request       : input  's REQUEST_TYPE   ,
+    /// A response is available at the source.
+    s_response_valid: output 's logic          ,
+    /// The source can accept the response.
+    s_response_ready: input  's logic          ,
+    /// Returned response payload.
+    s_response      : output 's RESPONSE_TYPE  ,
+    /// Clock of the destination-side interface.
+    d_clk           : input  'd clock          ,
+    /// Destination-domain cold reset, released synchronously to d_clk.
+    d_rst_n         : input  'd reset_async_low,
+    /// A request is available at the destination.
+    d_valid         : output 'd logic          ,
+    /// The destination can accept the request.
+    d_ready         : input  'd logic          ,
+    /// Delivered request payload.
+    d_request       : output 'd REQUEST_TYPE   ,
+    /// The destination offers a response.
+    d_response_valid: input  'd logic          ,
+    /// The response mailbox can accept a message.
+    d_response_ready: output 'd logic          ,
+    /// Response payload sampled on the destination handshake.
+    d_response      : input  'd RESPONSE_TYPE  ,
+) {
+    inst requests: $std::async_handshake::<$std::synchronizer_basic> #(
+        TYPE  : REQUEST_TYPE,
+        STAGES: 2           ,
+    ) (
+        is_clk  : s_clk    ,
+        is_rst  : s_rst_n  ,
+        is_valid: s_valid  ,
+        os_ready: s_ready  ,
+        is_data : s_request,
+        id_clk  : d_clk    ,
+        id_rst  : d_rst_n  ,
+        od_valid: d_valid  ,
+        id_ready: d_ready  ,
+        od_data : d_request,
+    );
+    inst responses: $std::async_handshake::<$std::synchronizer_basic> #(
+        TYPE  : RESPONSE_TYPE,
+        STAGES: 2            ,
+    ) (
+        is_clk  : d_clk           ,
+        is_rst  : d_rst_n         ,
+        is_valid: d_response_valid,
+        os_ready: d_response_ready,
+        is_data : d_response      ,
+        id_clk  : s_clk           ,
+        id_rst  : s_rst_n         ,
+        od_valid: s_response_valid,
+        id_ready: s_response_ready,
+        od_data : s_response      ,
+    );
+}

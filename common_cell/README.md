@@ -4,85 +4,54 @@ This native Veryl library provides reusable transport, storage and selection
 components. Interfaces depend on payload types, dimensions and clock/reset
 contracts, not on a particular device protocol or software lifecycle.
 
-## Source and changes
+## Finding a cell
 
-Imported sources and tests come from
-[pcie_modeling at 67989b3e](https://github.com/shady831213/pcie_modeling/tree/67989b3ebbdc8466e79ded2c65ad64c0da5585b0/rtl/common_cell).
-The matching [generic RAM providers](https://github.com/shady831213/pcie_modeling/tree/67989b3ebbdc8466e79ded2c65ad64c0da5585b0/rtl/tech_cell/generic)
-live separately under `../tech_cell/generic`. `upstream.sha256` records the imported
-files relative to `rtl`. The original cell/test source bodies are unchanged;
-the project manifest now also declares optional package-owned flow resources.
-`DuplexMailbox`, `AsyncQueue`, their checkers and tests were added during PDMA
-development; this is source provenance, not a consumer dependency.
-The keyed slot pool comes from the per-ID row tracker in
-[PDMA's AXI lanes](https://github.com/shady831213/pdma/blob/e1ae50b3e24655d79c7b4b2f58a56958e39b488a/rtl/src/dma/memory/axi/outstanding.veryl).
-Updates must be deliberate, with provenance and regression results; there is no
-automatic synchronization or dependency on an external checkout.
-The instance-scoped constraints own no platform clocks, global clock groups,
-external IO budgets or reset policy.
-`constraints/ip.tcl` is the package entry declared in `Veryl.toml`. It loads the
-cell contracts and exports tool-independent validation, native path descriptions
-and synchronizer collection queries. Shared physical-object selection belongs
-to `constraints/objects.tcl`, not to a particular CDC primitive.
-The package also supplies `verification/cdc_custody.sv`, defining
-`common_cell_mailbox_checker` and `common_cell_async_queue_checker`. Consumers
-explicitly bind these passive, payload-typed checkers to their elaborated instances.
-They check data, order, capacity and backpressure; they neither drive the hardware
-nor implement a system reset/drain policy. They are not synthesized. Scenario-level
-timeouts or explicit drain checks supply liveness/end-of-test completion checking.
+Edit API contracts and WaveDrom examples beside their declarations in `src/`.
+Run `veryl doc` from this directory to generate the HTML reference at
+`target/doc/index.html`. Handwritten [integration guides](docs/) show how
+to choose and connect cells. The directory names below describe ownership;
+Veryl symbols use the `common_cell` namespace.
 
-## Boundaries and use
-
-Detailed physical contracts are retained in [ready/valid slice timing](docs/ready-valid-slice.md)
-and [bounded selection and insertion age](docs/selection.md), including edge
-traces, simultaneous-event priority, storage costs and caller obligations.
-Paths inside those descriptions are relative to this common-cell project.
-
-| Cells | Contract |
+| Source | Cells and purpose |
 | --- | --- |
-| [`AxiLiteRegisterFrontend`](docs/bus.md) | AXI4-Lite register access |
-| `ReadyValidSlice` | Typed single-clock Bypass/Forward/Reverse/Full transport |
-| `BoundedIndex`, `RoundRobin` | Pure bounded selection; ownership/cursor remain with caller |
-| [`KeyedSlotPool`](docs/selection.md#keyed-slot-pool) | Shared free slots with FIFO retirement per key |
-| `AgeOrder`, `AgeSelect` | Shared insertion-order history and pure selectors; callers own liveness |
-| `Ram1RW`, `Ram1R1W`, `Ram1R1WAsync` | Typed RAM ports and provider contracts; optional same-clock forwarding |
-| `DuplexMailbox` | Two typed acknowledged CDC mailboxes with independent release and bounded custody |
-| `AsyncQueue` | Typed ready/valid wrapper over the standard Gray-pointer FIFO |
+| [allocation](src/allocation) | KeyedSlotPool owns row allocation. Its ordering policy uses sparse row metadata or a dense key directory with synchronous link RAM. |
+| [selection](src/selection) | BoundedIndex and IndexMath handle encoding and cursor arithmetic. RoundRobin selects a grant. AgeOrder and AgeSelect track and query insertion order. |
+| [stream](src/stream) | ReadyValidSlice cuts the forward path, reverse path or both in one clock domain. |
+| [cdc](src/cdc) | DuplexMailbox passes one message per direction. AsyncQueue buffers one-way traffic in registers. RamAsyncQueue uses the same Gray-pointer FIFO with an independent-clock RAM provider. |
+| [memory](src/memory) | Synchronous RAM wrappers, their [ports](src/memory/port) and [provider contracts](src/memory/contract). Technology providers live under [tech_cell/generic](../tech_cell/generic). |
+| [bus/register](src/bus/register) | AxiLiteRegisterFrontend bridges AXI4-Lite to RegisterPort. |
 
-Slice modes have capacity/empty latency of 0/0 (Bypass), 1/1 (Forward), 1/0
-(Reverse), and 2/1 (Full), with unstalled rate one beat per clock. Reset clears
-custody, not a protocol obligation; invalid payload values are unspecified. The
-surrounding protocol owner remains responsible for obligations that outlive a
-transfer through the slice.
+Integration examples cover [stalled transfers in all four slice modes](docs/ready-valid-slice.md),
+[selecting and retaining a grant](docs/selection.md) and
+[connecting a register target](docs/bus.md). [Source provenance](../PROVENANCE.md)
+records the imported implementations. The keyed slot pool derives from
+[PDMA's per-ID row tracker](https://github.com/shady831213/pdma/blob/e1ae50b3e24655d79c7b4b2f58a56958e39b488a/rtl/src/dma/memory/axi/outstanding.veryl).
 
-RAM providers have synchronous reads, no content reset and bit masks. An idle
-output need not retain the last read value; a consumer holding a result under
-backpressure must capture it. Dimensions and addresses must be valid.
-Same-address read/write collisions are excluded
-unless the same-clock wrapper explicitly enables full-write forwarding; partial
-mask collisions are not enabled by that option. The asynchronous RAM wrapper is
-dual-clock storage, not an asynchronous FIFO or a clock-domain ownership protocol.
+## Integrating the CDC cells
 
-`DuplexMailbox #(REQUEST_TYPE, RESPONSE_TYPE)` exposes source/destination clock,
-reset, valid/ready and typed request/response ports. Each direction stores one
-message using the standard-library acknowledged handshake. The directions are
-independent: the cell does not associate responses with requests, count active
-transactions or implement drain/cancellation. Both resets must assert together
-and release synchronously to their clocks. A released sender may buffer one
-message while its peer is still reset; delivery waits for that peer to run, and
-the sender retains the message until acknowledgement. Independent warm reset is
-not supported. Cancellation of a higher-level operation does not by itself release
-accepted transfers; the integrating owner must resolve its outstanding obligations.
+The package entry [constraints/ip.tcl](constraints/ip.tcl) loads the cell
+constraints and exports validation, native path descriptions and synchronizer
+queries. [constraints/cdc/objects.tcl](constraints/cdc/objects.tcl) resolves shared
+physical objects. The integrator supplies platform clocks, delay budgets,
+reset coordination and physical skew/MTBF qualification.
 
-`AsyncQueue #(TYPE, DEPTH)` has independent source/destination clocks, resets and
-ready/valid ports. DEPTH must be a power of two and at least four. It uses the pinned
-standard FIFO's registered Gray pointers and two synchronizer stages. The queue owns
-ordered entries, not transaction lifecycle. Its cold-reset contract matches the
-mailbox's; operation cancellation and outstanding-transaction cleanup remain outside
-the queue.
-`constraints/async_queue.tcl` bounds both pointer directions and stored-data paths;
-preserve synchronizer stages and keep their local paths normally timed. Physical
-skew/delay and MTBF qualification remain integration responsibilities.
+Bind the payload-typed mailbox and async queue checkers from
+[verification/cdc](verification/cdc) to their actual
+instances. They observe data, order, capacity and backpressure. The integrating
+scenario supplies liveness and end-of-test drain checks. The corresponding
+ready/valid checker lives in [verification/stream](verification/stream).
+Source, native tests, constraints and passive checkers use the same functional
+directory names. A directory is present only when its cell has such a resource.
+
+For a RAM-backed FIFO, bind `RamAsyncQueue::<YourRam1R1WAsync>` and identify
+the constraint binding as `cell RamAsyncQueue`. The pointer chains and transfer
+contract match AsyncQueue. The provider owns read/write clocks, macro timing
+arcs and the same-address collision aperture. Qualify that macro at integration;
+the register-array payload constraint applies only to the register implementation.
+For direct SDC use, pass `RamAsyncQueue` as the final argument to `common_cell_cdc::async_queue`.
+On consecutive reads the consumer sees each RAM return directly. When it stalls,
+one destination word retains the head after the RAM output expires.
+
 
 For direct timing integration, source `constraints/ip.tcl` and invoke
 `common_cell_cdc::duplex_mailbox` or `common_cell_cdc::async_queue` with an instance
@@ -101,8 +70,11 @@ component to this library.
 
 ## Verification
 
-Use the integrating project's qualified Veryl compiler, including support for
-generic module parameters. From this package's `tests` directory:
+The FIFO uses the standard Gray converters and synchronizers. Both stores
+share the pointer controller in this package. For the native simulator's
+nested module arguments, the local my-veryl review recipe is
+`review-nested-component`. Released consumers select their compiler and
+package versions together. From this package's `tests` directory:
 
 ```sh
 VERYL_DUT_REUSE=0 veryl test
@@ -113,5 +85,7 @@ The imported tests cover slice modes, custody/pressure, selection, RAM masks,
 depths, forwarding and clock ownership. The mailbox test checks independent wide
 payload types, retained snapshots, backpressure and no duplicate delivery.
 The startup test covers both release orders and early custody with a reset peer.
-Consumers own integration scenarios and bindings. Cell tests do not replace
+The Tcl check for both queue constraint bindings runs with
+`tclsh tests/constraints/cdc/async_queue.tcl`. Consumers own integration
+scenarios and bindings. Cell tests do not replace
 system-level randomized verification, protocol VIP checks, CDC/RDC or physical qualification.
