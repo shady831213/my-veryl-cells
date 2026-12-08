@@ -1,5 +1,17 @@
 # Extraction qualification
 
+## common_cell 0.3.0 and tech_cell_generic 0.1.2
+
+With the `upstream-7e5c4e61-generic-struct` compiler, CC and Cranelift
+each passed all 15 common-cell tests and all three generic RAM provider
+tests at seed 23 with DUT reuse disabled. A separate 256-row keyed slot
+pool test using the published-form Git dependencies passed on both backends.
+The compiler embeds the official Veryl standard library. The per-consumer
+CDC, timing and physical memory obligations are described in the
+[common cell integration guide](common_cell/README.md).
+
+## Initial extraction
+
 Initial source extraction was verified on 2026-11-16. Shared source/test bodies
 match their recorded originals. Fresh native executions discovered exactly the
 expected tests, with zero failed or ignored cases:
