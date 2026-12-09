@@ -1,0 +1,4 @@
+// Keep prototype spelling local while binding the existing common interfaces.
+alias interface RamReadPort = my_common_cell::RamReadPort;
+alias interface RamWritePort = my_common_cell::RamWritePort;
+alias interface RamReadWritePort = my_common_cell::RamReadWritePort;

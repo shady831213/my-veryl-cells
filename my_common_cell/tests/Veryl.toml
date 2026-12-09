@@ -1,0 +1,17 @@
+[project]
+name = "my_common_cell_tests"
+version = "0.1.0"
+
+[build]
+sources = ["src"]
+target = {type = "directory", path = "target"}
+
+[dependencies]
+my_common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.4.0", path = ".."}
+my_generic_tech_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.2.0", path = "../../my_generic_tech_cell"}
+
+[test]
+defines = ["TEST_SUPPORT"]
+seed = 20260928
+four_state = true
+waveform_target = {type = "directory", path = "target/waves"}

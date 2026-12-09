@@ -1,20 +1,9 @@
+# Historical versions resolve at this path and use the RTL in their release commits.
 [project]
 name = "tech_cell_generic"
 version = "0.1.2"
 repository = "https://github.com/shady831213/my-veryl-cells"
 license = "MIT OR Apache-2.0"
-
-[build]
-sources = ["src"]
-target = {type = "directory", path = "target"}
-
-[dependencies]
-common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.3.0"}
-
-[test]
-seed = 20260928
-four_state = true
-waveform_target = {type = "directory", path = "target/waves"}
 
 [publish]
 register = false

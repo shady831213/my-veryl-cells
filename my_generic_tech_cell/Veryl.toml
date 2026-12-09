@@ -1,0 +1,19 @@
+[project]
+name = "my_generic_tech_cell"
+version = "0.2.0"
+repository = "https://github.com/shady831213/my-veryl-cells"
+description = "Generic synthesizable RAM providers for the my_common_cell memory contracts."
+categories = ["memory"]
+license = "MIT OR Apache-2.0"
+
+[build]
+sources = ["src"]
+target = {type = "directory", path = "target"}
+
+[dependencies]
+my_common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.4.0"}
+
+[test]
+seed = 20260928
+four_state = true
+waveform_target = {type = "directory", path = "target/waves"}

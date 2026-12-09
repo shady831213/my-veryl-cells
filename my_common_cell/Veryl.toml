@@ -1,0 +1,15 @@
+[project]
+name = "my_common_cell"
+version = "0.4.0"
+repository = "https://github.com/shady831213/my-veryl-cells"
+description = "Reusable bus interfaces, CDC, ready/valid transport, allocation and RAM contracts."
+categories = ["utility", "interconnect", "memory"]
+license = "MIT OR Apache-2.0"
+
+[build]
+sources = ["src"]
+target = {type = "directory", path = "target"}
+
+[metadata.rtl_flow]
+entry = "constraints/ip.tcl"
+files = ["verification/cdc/duplex_mailbox.sv", "verification/cdc/async_queue.sv", "verification/stream/ready_valid.sv"]

@@ -8,7 +8,7 @@ tests at seed 23 with DUT reuse disabled. A separate 256-row keyed slot
 pool test using the published-form Git dependencies passed on both backends.
 The compiler embeds the official Veryl standard library. The per-consumer
 CDC, timing and physical memory obligations are described in the
-[common cell integration guide](common_cell/README.md).
+[common cell integration guide](my_common_cell/README.md).
 
 ## Initial extraction
 
@@ -51,8 +51,8 @@ regressions. Metadata confirmed the two actual local package paths and coherent
 edges. Each developer must use a compiler supporting that native override form;
 an older consumer recipe is not automatically sufficient for library development.
 
-Run ordinary native development tests from `common_cell/tests` and
-`tech_cell/generic` with the override-capable compiler and explicit
+Run ordinary native development tests from `my_common_cell/tests` and
+`my_generic_tech_cell` with the override-capable compiler and explicit
 `VERYL_DUT_REUSE=0`. Qualify published consumers separately with their own recipes;
 do not silently upgrade them to the library-development recipe. Shared
 constraints and checkers still require an integrating project's actual objects,

@@ -4,12 +4,12 @@ Initial extraction, 2026-11-16:
 
 - Cell implementations, tests, package constraints/checkers and documentation from
   [pdma 34aaccff](https://github.com/shady831213/pdma/tree/34aaccff/rtl).
-  The original imported base is recorded in `common_cell/upstream.sha256` and
-  `common_cell/README.md`; it predates PDMA's added CDC cells.
-- [AgeOrder](common_cell/src/selection/age_order.veryl) and its native test from
+  The original imported base is recorded in `my_common_cell/upstream.sha256` and
+  `my_common_cell/README.md`; it predates PDMA's added CDC cells.
+- [AgeOrder](my_common_cell/src/selection/age_order.veryl) and its native test from
   [pcie_modeling 1bfc188](https://github.com/shady831213/pcie_modeling/tree/1bfc188/rtl/common_cell).
 - The slice timing/storage and selection/age contracts from that project's
-  common-cell README are retained under `common_cell/docs`. Consumer-specific
+  common-cell README are retained under `my_common_cell/docs`. Consumer-specific
   chronology and retired Port examples stay in their original Git history.
 
 The shared twelve common-cell implementation files, eight common test/support
@@ -18,12 +18,12 @@ in both source projects. The extraction preserves all cell RTL/test bodies and
 all PDMA instance-scoped Tcl/checker bodies. Only ownership documentation and
 native publishing/dependency metadata are adjusted.
 
-`common_cell/upstream.sha256` is a historical import record relative to the
+`my_common_cell/upstream.sha256` is a historical import record relative to the
 original `rtl` directory, not a complete hash of this repository's current files.
 No external checkout is needed to build the library. New qualification results
 are recorded separately; inherited downstream signoff is not transferred here.
 
-The AXI4-Lite frontend in `common_cell/src/bus` derives from the register frontend
+The AXI4-Lite frontend in `my_common_cell/src/bus` derives from the register frontend
 in [PDMA's configurable DMA checkpoint](https://github.com/shady831213/pdma/tree/4c59e98e/rtl/src/dma).
 The integrating target implements register storage, access permissions and side effects.
 
