@@ -1,0 +1,24 @@
+/// Hold a one-hot grant while its offer is stalled. The caller selects
+/// the candidate, asserts stall only for a visible, unaccepted offer, and
+/// keeps the selected source valid with stable data. No payload storage.
+/// With stall low the grant can change immediately after each accepting
+/// edge. Reset forgets any held offer.
+pub module GrantHold #(
+    param ENTRIES: u32 = 2,
+) (
+    clk     : input  clock                   ,
+    rst_n   : input  reset_async_low         ,
+    choice  : input  logic          <ENTRIES>,
+    stall   : input  logic                   ,
+    selected: output logic          <ENTRIES>,
+) {
+    var held: logic<ENTRIES>;
+    assign selected = if |held ? held : choice;
+    always_ff (clk, rst_n) {
+        if_reset {
+            held = 0;
+        } else {
+            held = if stall ? selected : 0;
+        }
+    }
+}

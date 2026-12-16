@@ -1,0 +1,44 @@
+#[test(stalled_grant_is_not_preempted)]
+module GrantHoldTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var stall   : logic   ;
+    var choice  : logic<3>;
+    var selected: logic<3>;
+    inst arb: my_common_cell::GrantHold #(
+        ENTRIES: 3,
+    ) (
+        clk          ,
+        rst_n   : rst,
+        choice       ,
+        stall        ,
+        selected     ,
+    );
+    initial {
+        stall  = 0;
+        choice = 0;
+        rst.assert();
+        clk.next(2);
+        choice = 2;
+        stall  = 1;
+        $assert(selected == 2, "NO_EXTRA_LATENCY");
+        clk.next();
+        choice = 4;
+        clk.next(2);
+        $assert(selected == 2, "RETAIN_OFFER");
+        stall = 0;
+        $assert(selected == 2, "ACCEPT_ORIGINAL");
+        clk.next();
+        $assert(selected == 4, "NEXT_CYCLE");
+        choice = 1;
+        $assert(selected == 1, "UNPUBLISHED_CAN_RESELECT");
+        stall = 1;
+        clk.next();
+        choice = 4;
+        stall  = 0;
+        rst.assert();
+        clk.next(2);
+        $assert(selected == 4, "CLEAR_OFFER");
+        $finish();
+    }
+}

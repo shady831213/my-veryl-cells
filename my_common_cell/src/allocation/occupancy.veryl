@@ -1,0 +1,29 @@
+/// Count accepted entries or outstanding operations, one register and no
+/// payload storage. Push and pop refer to accepted events on this edge.
+/// Simultaneous events preserve the level. Synchronous clear wins over both.
+/// Admission and matching belong to the caller, which must keep the next
+/// level in 0..=CAPACITY. No saturation, bypass or allocation policy.
+pub module Occupancy #(
+    param CAPACITY: u32 = 1,
+) (
+    clk  : input  clock                                ,
+    rst_n: input  reset_async_low                      ,
+    clear: input  logic                                ,
+    push : input  logic                                ,
+    pop  : input  logic                                ,
+    level: output logic          <$clog2(CAPACITY + 1)>,
+) {
+    always_ff (clk, rst_n) {
+        if_reset {
+            level = 0;
+        } else if clear {
+            level = 0;
+        } else {
+            case {push, pop} {
+                2'b10  : level += 1;
+                2'b01  : level -= 1;
+                default: {}
+            }
+        }
+    }
+}

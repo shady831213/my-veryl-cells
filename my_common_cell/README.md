@@ -14,9 +14,9 @@ Veryl symbols use the `my_common_cell` namespace.
 
 | Source | Cells and purpose |
 | --- | --- |
-| [allocation](src/allocation) | KeyedSlotPool owns row allocation. Its ordering policy uses sparse row metadata or a dense key directory with synchronous link RAM. |
+| [allocation](src/allocation) | Occupancy counts accepted obligations. KeyedSlotPool owns row allocation. Its ordering policy uses sparse row metadata or a dense key directory with synchronous link RAM. |
 | [selection](src/selection) | BoundedIndex and IndexMath handle encoding and cursor arithmetic. RoundRobin selects a grant. AgeOrder and AgeSelect track and query insertion order. |
-| [stream](src/stream) | ReadyValidSlice cuts the forward path, reverse path or both in one clock domain. |
+| [stream](src/stream) | ReadyValidSlice cuts handshake paths. GrantHold retains a selection under backpressure. [Byte streams](docs/byte-stream.md) covers ByteSpan, ByteLanes, ByteWindow and ByteRealigner. |
 | [cdc](src/cdc) | DuplexMailbox passes one message per direction. AsyncQueue buffers one-way traffic in registers. RamAsyncQueue uses the same Gray-pointer FIFO with an independent-clock RAM provider. |
 | [memory](src/memory) | Synchronous RAM wrappers, their [ports](src/memory/port) and [provider contracts](src/memory/contract). Technology providers live under [my_generic_tech_cell](../my_generic_tech_cell). |
 | [bus/register](src/bus/register) | AxiLiteRegisterFrontend bridges AXI4-Lite to RegisterPort. |

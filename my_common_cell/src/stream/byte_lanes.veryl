@@ -1,0 +1,49 @@
+/// Mapping between a dense little-endian byte stream and naturally aligned
+/// transfers. BYTES is a power of two from 2 through 128. Beat zero may
+/// start inside a transfer, following beats begin at the next size boundary.
+pub package ByteLanes::<BYTES: u32> {
+    const SHIFT: u32          = $clog2(BYTES);
+    type Lane  = logic<SHIFT>;
+    type Mask  = logic<BYTES>;
+    struct Beat {
+        offset: u32 ,
+        lane  : Lane,
+        mask  : Mask,
+    }
+
+    /// size is log2 of transfer bytes, at most SHIFT. offset counts actual
+    /// bytes before this beat, excluding unused lanes of the first word.
+    function locate (
+        start: input Lane    ,
+        size : input logic<3>,
+        index: input u32     ,
+    ) -> Beat {
+        let unit  : u32  = 1 << size;
+        let skip  : u32  = (start as u32) & (unit - 1);
+        let offset: u32  = if index == 0 ? 0 : (index << size) - skip;
+        let lane  : Lane = start + (offset as SHIFT);
+        let full  : Mask = '1;
+        let count : u32  = if index == 0 ? unit - skip : unit;
+        return Beat'{offset: offset, lane: lane, mask: (full >> (BYTES - count)) << lane};
+    }
+
+    /// Exclusive end lane of the last beat. Zero denotes the word boundary.
+    function through (
+        end_lane: input Lane,
+    ) -> Mask {
+        let full: Mask = '1;
+        return if end_lane == 0 ? full : ~(full << end_lane);
+    }
+
+    /// Extract valid bytes into low lanes, zeroing all unused bytes.
+    function unpack_bytes (
+        word: input logic<8 * BYTES>,
+        part: input Beat            ,
+    ) -> logic<8 * BYTES> {
+        var clean: logic<8 * BYTES>;
+        for i in 0..BYTES {
+            clean[i * 8+:8] = if part.mask[i] ? word[i * 8+:8] : 0;
+        }
+        return clean >> (part.lane * 8);
+    }
+}

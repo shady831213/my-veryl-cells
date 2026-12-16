@@ -1,0 +1,43 @@
+#[test(occupancy_non_power_of_two)]
+module OccupancyTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var level: logic<3>;
+    var push : logic   ;
+    var pop  : logic   ;
+    var clear: logic   ;
+    inst dut: my_common_cell::Occupancy #(
+        CAPACITY: 5,
+    ) (
+        clk       ,
+        rst_n: rst,
+        clear     ,
+        push      ,
+        pop       ,
+        level     ,
+    );
+    initial {
+        clear = 0;
+        push  = 0;
+        pop   = 0;
+        rst.assert();
+        clk.next(2);
+        for n in 0..6 {
+            $assert(level == n, "LEVEL");
+            push = 1;
+            pop  = 1;
+            clk.next();
+            $assert(level == n, "BOTH_ACCEPTED");
+            push = n <: 5;
+            pop  = 0;
+            clk.next();
+        }
+        pop = 1;
+        clk.next();
+        $assert(level == 4, "ONE_REMOVAL");
+        clear = 1;
+        clk.next();
+        $assert(level == 0, "CLEAR_PRIORITY");
+        $finish();
+    }
+}
