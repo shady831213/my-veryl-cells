@@ -1,5 +1,38 @@
 # Extraction qualification
 
+## Typed ports and allocation, local review
+
+With Veryl `0.23.0+upstream.6e3ab8ad`, the CC and Cranelift runs each
+passed 31 common cell tests, three examples and three RAM provider tests.
+The [port tests](my_common_cell/tests/src/modules/allocation/slot_pool.veryl)
+cover a FIFO, a keyed pool and a custom policy with different issue and
+lookup types. The [keyed pool tests](my_common_cell/tests/src/modules/allocation/keyed_slot_pool.veryl)
+also cover packed keys with a shared lane but different groups.
+The [reorder buffer example](my_common_cell/examples/README.md#reorder-buffer)
+was also tested with three isolated mutations. Its checker rejected early
+retirement, advancing under backpressure and retaining a completion across
+clear and reuse.
+
+Check malformed connections in isolated copies of the corresponding
+fixtures. Start from a working instance, change one connection at a time
+and require the diagnostic for that connection. The following checks passed
+on the development sources.
+
+| Change | Expected rejection |
+| --- | --- |
+| Swap the plain and keyed slot ports, in either direction | Interface mismatch during SystemVerilog elaboration |
+| Give only the lookup side a different named key type, including one of the same width | Interface mismatch during SystemVerilog elaboration |
+| Supply a replacement `REQUEST` type parameter to `RegisterPort` | Unknown parameter in Veryl |
+| Connect one-bit row indices to a three-row pool | Row width check at time zero |
+| Connect a two-bit address or 64-bit word to an eight-row, 32-bit RAM | RAM port check at time zero |
+| Connect a 16-bit read port to a four-byte RAM stream adapter | Adapter port check at time zero |
+| Set asynchronous queue depth to two or six | Pointer controller depth check at time zero |
+
+On this compiler, `veryl check` reports `mismatch_assignment` for an
+explicit `slots: slots` connection but can miss the same mismatch with
+the shorthand `slots`. Elaborate the emitted SystemVerilog as well.
+An unrelated compilation failure does not establish that a guard works.
+
 ## common_cell 0.3.0 and tech_cell_generic 0.1.2
 
 With the `upstream-7e5c4e61-generic-struct` compiler, CC and Cranelift

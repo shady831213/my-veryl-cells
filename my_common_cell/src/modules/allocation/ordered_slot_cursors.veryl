@@ -1,0 +1,48 @@
+/// Circular allocation and retirement in issue order. The owner supplies
+/// slot_ready from the state of allocate_index before the edge. Assert
+/// retire only when releasing a live head. Both indices are pre-edge.
+/// No payload, completion bits or outstanding transaction count live here.
+///
+/// Allocate on allocate_valid && allocate_ready. REUSE_ON_RETIRE lets the
+/// owner reuse an occupied tail only when that exact slot retires on this edge.
+/// The owner must read the old entry before replacing it. Clear cancels both
+/// operations and resets the cursors together with the owner's capacity.
+pub module OrderedSlotCursors #(
+    param DEPTH          : u32   = 2                                ,
+    param REUSE_ON_RETIRE: bbool = false                            ,
+    const BITS           : u32   = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    clk           : input  clock                ,
+    rst_n         : input  reset_async_low      ,
+    clear         : input  logic                ,
+    slot_ready    : input  logic                ,
+    allocate_valid: input  logic                ,
+    allocate_ready: output logic                ,
+    allocate_index: output logic          <BITS>,
+    retire        : input  logic                ,
+    head_index    : output logic          <BITS>,
+) {
+    initial {
+        if DEPTH == 0 {
+            $fatal(1, "OrderedSlotCursors requires positive DEPTH");
+        }
+    }
+    let reuse: logic = REUSE_ON_RETIRE && retire && head_index == allocate_index;
+    assign allocate_ready = !clear && (slot_ready || reuse);
+    always_ff (clk, rst_n) {
+        if_reset {
+            allocate_index = 0;
+            head_index     = 0;
+        } else if clear {
+            allocate_index = 0;
+            head_index     = 0;
+        } else {
+            if allocate_valid && allocate_ready {
+                allocate_index = IndexMath::next(allocate_index as u32, DEPTH) as BITS;
+            }
+            if retire {
+                head_index = IndexMath::next(head_index as u32, DEPTH) as BITS;
+            }
+        }
+    }
+}

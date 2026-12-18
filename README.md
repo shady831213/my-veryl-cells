@@ -5,6 +5,8 @@ Reusable Veryl cells and their observable contracts. Native projects:
 - `my_common_cell`: typed slices, bounded selection, age ordering, RAM contracts
   and provider wrappers, CDC mailboxes, asynchronous queues and
   an [AXI4-Lite register frontend](my_common_cell/docs/bus.md).
+- [my_common_cell/examples](my_common_cell/examples) demonstrates a reorder
+  buffer, packet alignment and width conversion between synchronous RAM ports.
 - `my_generic_tech_cell`: behavioral RAM providers implementing those contracts.
 - `my_common_cell/tests`: independent native tests selecting the generic providers.
 

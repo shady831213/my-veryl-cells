@@ -12,17 +12,29 @@ Run `veryl doc` from this directory to generate the HTML reference at
 to choose and connect cells. The directory names below describe ownership;
 Veryl symbols use the `my_common_cell` namespace.
 
-| Source | Cells and purpose |
-| --- | --- |
-| [allocation](src/allocation) | Occupancy counts accepted obligations. KeyedSlotPool owns row allocation. Its ordering policy uses sparse row metadata or a dense key directory with synchronous link RAM. |
-| [selection](src/selection) | BoundedIndex and IndexMath handle encoding and cursor arithmetic. RoundRobin selects a grant. AgeOrder and AgeSelect track and query insertion order. |
-| [stream](src/stream) | ReadyValidSlice cuts handshake paths. GrantHold retains a selection under backpressure. [Byte streams](docs/byte-stream.md) covers ByteSpan, ByteLanes, ByteWindow and ByteRealigner. |
-| [cdc](src/cdc) | DuplexMailbox passes one message per direction. AsyncQueue buffers one-way traffic in registers. RamAsyncQueue uses the same Gray-pointer FIFO with an independent-clock RAM provider. |
-| [memory](src/memory) | Synchronous RAM wrappers, their [ports](src/memory/port) and [provider contracts](src/memory/contract). Technology providers live under [my_generic_tech_cell](../my_generic_tech_cell). |
-| [bus/register](src/bus/register) | AxiLiteRegisterFrontend bridges AXI4-Lite to RegisterPort. |
+Start with how you will use a component. [Design principles](docs/design-principles.md)
+explain composition, state ownership and the choice of storage. The
+[runnable examples](examples/) show a reorder buffer, packet alignment and
+a RAM-to-RAM copy.
+
+| Action | Directory | Examples |
+| --- | --- | --- |
+| Call a function or import a type | [logics/selection](src/logics/selection) | BoundedIndex, IndexMath, RoundRobin and AgeSelect |
+| Describe or transform bytes | [logics/stream](src/logics/stream) | ByteWord, ByteSpan, ByteLanes, ByteWindow and the ReadyValid mode type |
+| Describe a register transaction | [logics/bus](src/logics/bus) | RegisterBus request, response and status types |
+| Connect ports | [interfaces](src/interfaces) | SlotPort, SlotPortWith, RegisterPort and the RAM ports |
+| Hold a selection or insertion order | [modules/selection](src/modules/selection) | GrantHold and AgeOrder |
+| Track reservations | [modules/allocation](src/modules/allocation) | Occupancy, OrderedSlotCursors, OrderedSlotPool and KeyedSlotPool |
+| Transfer a packet | [modules/stream](src/modules/stream) | ReadyValidSlice, StreamWidthConverter and ByteRealigner |
+| Connect storage | [modules/memory](src/modules/memory) | RamToStream, StreamToRam, RAM wrappers and [provider contracts](src/modules/memory/contract) |
+| Cross clock domains | [modules/cdc](src/modules/cdc) | DuplexMailbox, AsyncQueue and RamAsyncQueue |
+| Bridge a register bus | [modules/bus/register](src/modules/bus/register) | AxiLiteRegisterFrontend |
+
+The [byte stream guide](docs/byte-stream.md) covers widths, offsets and backpressure.
+Technology providers live under [my_generic_tech_cell](../my_generic_tech_cell).
 
 Integration examples cover [stalled transfers in all four slice modes](docs/ready-valid-slice.md),
-[selecting and retaining a grant](docs/selection.md) and
+[selecting a grant or reserving a row](docs/selection.md) and
 [connecting a register target](docs/bus.md). [Source provenance](../PROVENANCE.md)
 records the imported implementations. The keyed slot pool derives from
 [PDMA's per-ID row tracker](https://github.com/shady831213/pdma/blob/e1ae50b3e24655d79c7b4b2f58a56958e39b488a/rtl/src/dma/memory/axi/outstanding.veryl).
@@ -40,8 +52,9 @@ Bind the payload-typed mailbox and async queue checkers from
 instances. They observe data, order, capacity and backpressure. The integrating
 scenario supplies liveness and end-of-test drain checks. The corresponding
 ready/valid checker lives in [verification/stream](verification/stream).
-Source, native tests, constraints and passive checkers use the same functional
-directory names. A directory is present only when its cell has such a resource.
+Tests mirror the source tree. Constraints and checkers use the functional
+suffix of the module path, so resources for `src/modules/cdc` stay under
+`constraints/cdc` and `verification/cdc`.
 
 For a RAM-backed FIFO, bind `RamAsyncQueue::<YourRam1R1WAsync>` and identify
 the constraint binding as `cell RamAsyncQueue`. The pointer chains and transfer

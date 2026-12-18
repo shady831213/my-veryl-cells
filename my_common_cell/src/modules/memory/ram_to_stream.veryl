@@ -1,0 +1,119 @@
+/// Read one positive byte range from synchronous RAM as a dense packet.
+/// RAM_BYTES is a power of two. STREAM_BYTES can be any positive width.
+/// request_address counts bytes. The caller keeps the entire range in RAM.
+/// The RAM returns a full word one cycle after each enabled read. A single
+/// response slot absorbs a stall, even when idle RAM data is undefined.
+///
+/// A new request can transfer after the final output handshake. A valid
+/// output contains m_count bytes starting at lane zero. Reset discards
+/// pending reads and all buffered data. Fence requests during reset.
+pub module RamToStream::<RAM_BYTES: u32, STREAM_BYTES: u32> #(
+    /// Width of the word address on read_port.
+    param ADDR_WIDTH: u32 = 3,
+    /// Optional pipeline cut after input alignment.
+    param MODE     : ReadyValid::SliceMode = ReadyValid::SliceMode::Bypass,
+    const SHIFT    : u32                   = $clog2(RAM_BYTES)            ,
+    const BYTE_BITS: u32                   = ADDR_WIDTH + SHIFT           ,
+) (
+    clk            : input   clock                                         ,
+    rst_n          : input   reset_async_low                               ,
+    request_valid  : input   logic                                         ,
+    request_ready  : output  logic                                         ,
+    request_address: input   logic                          <BYTE_BITS>    ,
+    request_bytes  : input   logic                          <BYTE_BITS + 1>,
+    read_port      : modport RamReadPort::client                           ,
+    m_valid        : output  logic                                         ,
+    m_ready        : input   logic                                         ,
+    m_data         : output  ByteWord::<STREAM_BYTES>::Data                ,
+    m_count        : output  ByteWord::<STREAM_BYTES>::Count               ,
+    m_last         : output  logic                                         ,
+) {
+    initial {
+        if RAM_BYTES == 0 || (RAM_BYTES & (RAM_BYTES - 1)) != 0 {
+            $fatal(1, "RAM_BYTES must be a positive power of two");
+        }
+        if ADDR_WIDTH == 0 || $bits(read_port.address) != ADDR_WIDTH || $bits(read_port.data) != RAM_BYTES * 8 {
+            $fatal(1, "read_port must match ADDR_WIDTH and RAM_BYTES");
+        }
+    }
+    alias package R = ByteWord::<RAM_BYTES>;
+    var active      : logic                  ;
+    var address     : logic   <ADDR_WIDTH>   ;
+    var lane        : R::Lane                ;
+    var left        : logic   <BYTE_BITS + 1>;
+    var pending     : logic                  ;
+    var accepting   : logic                  ;
+    let room        : R::Count                = (RAM_BYTES - lane) as R::Count;
+    let end_of_range: logic                   = left <= room;
+    assign request_ready     = !active;
+    assign read_port.enable  = left != 0 && (!pending || accepting);
+    assign read_port.address = address;
+    always_ff (clk, rst_n) {
+        if_reset {
+            active = 0;
+            left   = 0;
+        } else if request_valid && request_ready {
+            active  = request_bytes != 0;
+            address = (request_address >> SHIFT) as ADDR_WIDTH;
+            lane    = (request_address & (RAM_BYTES - 1)) as R::Lane;
+            left    = request_bytes;
+        } else {
+            if read_port.enable {
+                address += 1;
+                lane    =  0;
+                left    =  if end_of_range ? 0 : left - room;
+            }
+            if m_valid && m_ready && m_last {
+                active = 0;
+            }
+        }
+    }
+
+    // Preserve the metadata of the issued word. A replacement read can
+    // share the edge on which the packer takes the previous response.
+    var returned: logic   ;
+    var saved   : R::Data ;
+    var start   : R::Lane ;
+    var count   : R::Count;
+    var last    : logic   ;
+    always_ff (clk, rst_n) {
+        if_reset {
+            pending  = 0;
+            returned = 0;
+        } else {
+            returned = read_port.enable;
+            if read_port.enable {
+                pending = 1;
+                start   = lane;
+                count   = if end_of_range ? left as R::Count : room;
+                last    = end_of_range;
+            } else if accepting {
+                pending = 0;
+            }
+        }
+    }
+    always_ff (clk) {
+        if returned && !accepting {
+            saved = read_port.data;
+        }
+    }
+    inst packer: ByteRealigner::<RAM_BYTES, STREAM_BYTES> #(
+        MODE  ,
+    ) (
+        clk                                            ,
+        rst_n                                          ,
+        s_valid  : pending                             ,
+        s_ready  : accepting                           ,
+        s_data   : if returned ? read_port.data : saved,
+        s_lane   : start                               ,
+        s_count  : count                               ,
+        s_last   : last                                ,
+        dest_lane: 0                                   ,
+        m_valid                                        ,
+        m_ready                                        ,
+        m_data                                         ,
+        m_count                                        ,
+        m_last                                         ,
+        m_keep   : _                                   ,
+    );
+}

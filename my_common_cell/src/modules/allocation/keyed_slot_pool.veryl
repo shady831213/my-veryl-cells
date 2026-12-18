@@ -1,0 +1,111 @@
+/// Allocates shared physical rows and maintains a FIFO per key. The caller
+/// owns the row payload. Both ports use state before the rising edge.
+/// Connect SlotPortWith::<KEY, KEY>. KEY is one packed type shared by both
+/// ports. The order module compares all bits without interpreting fields.
+///
+/// | Port | Caller drives | Pool returns |
+/// | --- | --- | --- |
+/// | Issue | `issue_valid`, `issue_sideband` | `issue_ready`, `allocation` |
+/// | Lookup/retire | `lookup_sideband`, `retire` | `found`, `oldest` |
+///
+/// **Issue.** Assert `issue_valid` with the requested key. While
+/// `issue_ready=0`, hold valid and key. On each edge with both high,
+/// reserve or write the payload at `allocation`. That edge accepts one
+/// request. The offered row can change before acceptance.
+///
+/// **Lookup/retire.** Present a key to inspect its head combinationally.
+/// With `found=1`, use `oldest` to address the payload. Leave `retire=0`
+/// while the consumer stalls or still needs the row; assert it on the edge
+/// when ownership can be released. With `found=0`, ignore `oldest` and
+/// drive `retire=0`. The caller can retry later or handle an unexpected key.
+/// The pool remembers neither an uncommitted issue nor a missed lookup.
+///
+/// Each port can commit one operation per rising edge. Both ports
+/// may commit together if each was eligible before the edge. A full pool
+/// makes a retired row available in the following cycle. Issuing the first
+/// row for a key likewise makes it visible to lookup after the edge.
+/// Reset or clear empties the pool. Quiesce payload users before clearing.
+///
+/// The default SparseSlotOrder searches live queue ends by key. Bind
+/// RamSlotOrder with a 1R1W provider for deep pools with a small key space.
+///
+/// In this example the pool starts empty, `DEPTH = 2`, and both keys stay at K.
+/// A and B name rows in allocation order. Read each column at its rising edge.
+/// The third edge retires A from a full pool. At the fourth edge A can be
+/// allocated again while B retires. The fifth edge then sees A at the head.
+/// Shaded outputs are ignored; “free” means either free row is legal.
+///
+/// ```wavedrom
+/// {signal: [
+///   {name: 'clk',        wave: 'n.....'},
+///   {name: 'issue_valid', wave: '1...0.'},
+///   {name: 'issue_ready', wave: '1.01..'},
+///   {name: 'allocation', wave: '==x===', data: ['A', 'B', 'A', 'B', 'free']},
+///   {},
+///   {name: 'retire',     wave: '0.1..0'},
+///   {name: 'found',      wave: '01...0'},
+///   {name: 'oldest',     wave: 'x=.==x', data: ['A', 'B', 'A']}
+/// ]}
+/// ```
+pub module KeyedSlotPool::<KEY: type, ORDER: SlotOrderContract = my_common_cell::SparseSlotOrder> #(
+    param DEPTH: u32 = 8,
+) (
+    clk  : input   clock                                ,
+    rst_n: input   reset_async_low                      ,
+    clear: input   logic                          = 1'b0,
+    slots: modport SlotPortWith::<KEY, KEY>::pool       ,
+) {
+    const KEY_BITS  : u32 = $bits(KEY);
+    const INDEX_BITS: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1;
+    initial {
+        if DEPTH == 0 || $bits(slots.allocation) != INDEX_BITS || $bits(slots.oldest) != INDEX_BITS {
+            $fatal(1, "KeyedSlotPool requires positive depth and matching row widths");
+        }
+        if KEY_BITS == 0 || $bits(slots.issue_sideband) != KEY_BITS || $bits(slots.lookup_sideband) != KEY_BITS {
+            $fatal(1, "KeyedSlotPool requires two sidebands matching KEY");
+        }
+    }
+    var used: logic<DEPTH>;
+    var hit : logic       ;
+    assign slots.issue_ready = !clear && !(&used);
+    assign slots.found       = !clear && hit;
+    let issue : logic = slots.issue_valid && slots.issue_ready;
+    let retire: logic = slots.retire && slots.found;
+    always_comb {
+        slots.allocation = 0;
+        for row in 0..DEPTH {
+            if !used[row] {
+                slots.allocation = row as INDEX_BITS;
+            }
+        }
+    }
+    always_ff (clk, rst_n) {
+        if_reset {
+            used = 0;
+        } else if clear {
+            used = 0;
+        } else {
+            if retire {
+                used[slots.oldest] = 0;
+            }
+            if issue {
+                used[slots.allocation] = 1;
+            }
+        }
+    }
+    inst order: ORDER #(
+        DEPTH     ,
+        KEY_BITS  ,
+    ) (
+        clk                              ,
+        rst_n                            ,
+        clear                            ,
+        issue                            ,
+        issue_key : slots.issue_sideband ,
+        allocation: slots.allocation     ,
+        lookup_key: slots.lookup_sideband,
+        found     : hit                  ,
+        oldest    : slots.oldest         ,
+        retire                           ,
+    );
+}

@@ -1,0 +1,11 @@
+/// Register-cut choices for ReadyValidSlice. Bypass connects both directions
+/// combinationally; Forward registers VALID/data, Reverse cuts the READY
+/// path, and Full cuts both paths.
+pub package ReadyValid {
+    enum SliceMode {
+        Bypass,
+        Forward,
+        Reverse,
+        Full,
+    }
+}

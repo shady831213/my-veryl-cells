@@ -1,0 +1,50 @@
+/// A little-endian word with BYTES >= 1, including non-power-of-two widths.
+/// Lane indexes a byte. Count also represents a full word. Mask has one
+/// bit per byte, with bit zero selecting the least significant byte.
+pub package ByteWord::<BYTES: u32> {
+    const LANE_BITS : u32               = if BYTES >: 1 ? $clog2(BYTES) : 1;
+    const COUNT_BITS: u32               = $clog2(BYTES + 1);
+    type Data       = logic<BYTES * 8> ;
+    type Lane       = logic<LANE_BITS> ;
+    type Count      = logic<COUNT_BITS>;
+    type Mask       = logic<BYTES>     ;
+
+    /// Select count consecutive bytes. Require lane + count <= BYTES.
+    function mask (
+        lane : input Lane ,
+        count: input Count,
+    ) -> Mask {
+        let full: Mask = '1;
+        return (full >> (BYTES - count)) << lane;
+    }
+
+    /// Expand each byte enable to eight active-high RAM write enables.
+    function expand (
+        enables: input Mask,
+    ) -> Data {
+        var bits: Data;
+        for i in 0..BYTES {
+            bits[i * 8+:8] = if enables[i] ? '1 : '0;
+        }
+        return bits;
+    }
+
+    /// Move selected bytes down by lane positions. Disabled bytes are zero.
+    function unpack (
+        word   : input Data,
+        lane   : input Lane,
+        enables: input Mask,
+    ) -> Data {
+        return (word & expand(enables)) >> (8 * lane);
+    }
+
+    /// Extract a contiguous run into the low lanes, zeroing the rest.
+    /// The count mask and lane shifter operate in parallel.
+    function take (
+        word : input Data ,
+        lane : input Lane ,
+        count: input Count,
+    ) -> Data {
+        return (word >> (8 * lane)) & expand(mask(0, count));
+    }
+}

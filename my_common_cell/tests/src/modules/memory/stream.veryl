@@ -1,0 +1,122 @@
+#[test(ram_stream_response_hold)]
+module ReadStreamTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    inst ram: my_common_cell::RamReadPort #( ADDR_WIDTH: 3, WIDTH: 32 );
+    var request: logic    ;
+    var ready  : logic    ;
+    var valid  : logic    ;
+    var accept : logic    ;
+    var result : logic<24>;
+    var count  : logic<2> ;
+    var last   : logic    ;
+    inst dut: my_common_cell::RamToStream::<4, 3> #(
+        ADDR_WIDTH: 3,
+    ) (
+        clk                     ,
+        rst_n          : rst    ,
+        request_valid  : request,
+        request_ready  : ready  ,
+        request_address: 5'd3   ,
+        request_bytes  : 6'd17  ,
+        read_port      : ram    ,
+        m_valid        : valid  ,
+        m_ready        : accept ,
+        m_data         : result ,
+        m_count        : count  ,
+        m_last         : last   ,
+    );
+    // A disabled RAM can destroy the previous response immediately.
+    always_ff (clk) {
+        for b in 0..4 {
+            ram.data[b * 8+:8] = if ram.enable ? (ram.address * 4 + b) as 8 : 8'hff;
+        }
+    }
+    initial {
+        request = 0;
+        accept  = 0;
+        rst.assert();
+        for attempt in 0..2 {
+            request = 1;
+            $assert(ready, "NEW_RANGE");
+            clk.next();
+            request = 0;
+            clk.next(8);
+            $assert(!ready && valid && result == 24'h050403 && !ram.enable, "STOP_WHEN_FULL");
+            if attempt == 0 {
+                rst.assert();
+                clk.next();
+                $assert(!valid && !ram.enable, "RESET_DISCARDS_HELD_RESPONSE");
+            }
+        }
+        accept = 1;
+        for beat in 0..6 {
+            $assert(valid && !ready, "NO_GAP_WHEN_READER_IS_FASTER");
+            $assert(last == (beat == 5) && count == (if beat == 5 ? 2 : 3), "READ_LENGTH");
+            for b in 0..3 {
+                if b <: count {
+                    $assert(result[b * 8+:8] == 3 + beat * 3 + b, "RAM_BYTE_SEQUENCE");
+                }
+            }
+            clk.next();
+        }
+        $assert(ready && !valid && !ram.enable, "DRAIN_NO_EXTRA_READ");
+        $finish();
+    }
+}
+
+#[test(stream_to_ram_partial_and_reset)]
+module WriteStreamTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    inst ram: my_common_cell::RamWritePort #( ADDR_WIDTH: 2, WIDTH: 32 );
+    var request: logic;
+    var ready  : logic;
+    var offer  : logic;
+    var accept : logic;
+    var done   : logic;
+    inst dut: my_common_cell::StreamToRam::<5, 4> #(
+        ADDR_WIDTH: 2,
+    ) (
+        clk                            ,
+        rst_n          : rst           ,
+        request_valid  : request       ,
+        request_ready  : ready         ,
+        request_address: 4'd7          ,
+        write_port     : ram           ,
+        done                           ,
+        s_valid        : offer         ,
+        s_ready        : accept        ,
+        s_data         : 40'hffff332211,
+        s_count        : 3'd3          ,
+        s_last         : 1'b1          ,
+    );
+    initial {
+        request = 0;
+        offer   = 0;
+        rst.assert();
+        for attempt in 0..2 {
+            request = 1;
+            $assert(ready && !accept, "ADDRESS_BEFORE_PAYLOAD");
+            clk.next();
+            request = 0;
+            offer   = 1;
+            $assert(accept && !ram.enable, "ACCEPT_TAIL");
+            clk.next();
+            offer = 0;
+            $assert(!ready && !accept && ram.enable && !done && ram.address == 1, "FIRST_WRITE");
+            $assert(ram.mask == 32'hff000000 && ram.data[31:24] == 8'h11, "PRESERVE_PREFIX");
+            clk.next();
+            if attempt == 0 {
+                rst.assert();
+                clk.next();
+                $assert(!done && !ram.enable, "CANCEL_REMAINING_TAIL");
+            }
+        }
+        $assert(done && ram.enable && ram.address == 2, "LAST_WRITE");
+        $assert(ram.mask == 32'h0000ffff && ram.data[15:0] == 16'h3322, "PRESERVE_SUFFIX");
+        clk.next();
+        $assert(ready && !ram.enable && !done, "NO_DOUBLE_RETIREMENT");
+        $finish();
+    }
+}

@@ -1,0 +1,61 @@
+/// Copy a nonempty byte range between two independent 128-byte RAMs.
+/// The source has eight lanes, the destination four. A three-byte stream
+/// exercises both width ratios and both unaligned ends of the range.
+/// Each request transfers once when valid and ready are high. done marks
+/// the final write. Neither port may be shared during this operation.
+pub module RamCopy (
+    clk   : input   clock                                  ,
+    rst_n : input   reset_async_low                        ,
+    valid : input   logic                                  ,
+    ready : output  logic                                  ,
+    src   : input   logic                               <7>,
+    dst   : input   logic                               <7>,
+    length: input   logic                               <8>,
+    reader: modport my_common_cell::RamReadPort::client    ,
+    writer: modport my_common_cell::RamWritePort::client   ,
+    done  : output  logic                                  ,
+) {
+    alias package Beat = my_common_cell::ByteWord::<3>;
+    var can_read : logic;
+    var can_write: logic;
+    assign ready = can_read && can_write;
+    let issue: logic = valid && ready;
+
+    var offer : logic      ;
+    var accept: logic      ;
+    var data  : Beat::Data ;
+    var count : Beat::Count;
+    var last  : logic      ;
+    inst from_ram: my_common_cell::RamToStream::<8, 3> #(
+        ADDR_WIDTH: 4,
+    ) (
+        clk                      ,
+        rst_n                    ,
+        request_valid  : issue   ,
+        request_ready  : can_read,
+        request_address: src     ,
+        request_bytes  : length  ,
+        read_port      : reader  ,
+        m_valid        : offer   ,
+        m_ready        : accept  ,
+        m_data         : data    ,
+        m_count        : count   ,
+        m_last         : last    ,
+    );
+    inst to_ram: my_common_cell::StreamToRam::<3, 4> #(
+        ADDR_WIDTH: 5,
+    ) (
+        clk                       ,
+        rst_n                     ,
+        request_valid  : issue    ,
+        request_ready  : can_write,
+        request_address: dst      ,
+        write_port     : writer   ,
+        done                      ,
+        s_valid        : offer    ,
+        s_ready        : accept   ,
+        s_data         : data     ,
+        s_count        : count    ,
+        s_last         : last     ,
+    );
+}

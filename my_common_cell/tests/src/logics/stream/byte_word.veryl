@@ -1,0 +1,24 @@
+#[test(contiguous_lane_mapping)]
+module ByteWordTest {
+    alias package W = my_common_cell::ByteWord::<5>;
+    alias package One = my_common_cell::ByteWord::<1>;
+    initial {
+        let word: W::Data = 40'h5544332211;
+        for lane in 0..5 {
+            for count in 0..(6 - lane) {
+                let mask: W::Mask = W::mask(lane as 3, count as 3);
+                let bits: W::Data = W::expand(mask);
+                let data: W::Data = W::unpack(word, lane as 3, mask);
+                $assert(data == W::take(word, lane as 3, count as 3), "DENSE_AND_MASKED_RUN_MATCH");
+                for i in 0..5 {
+                    let selected: logic = i >= lane && i <: lane + count;
+                    $assert(mask[i] == selected, "CONTIGUOUS_LANES");
+                    $assert(bits[i * 8+:8] == (if selected ? 255 : 0), "PER_BIT_MASK");
+                    $assert(data[i * 8+:8] == (if i <: count ? (1 + i + lane) * 17 : 0), "COMPACT_AND_ZERO");
+                }
+            }
+        }
+        $assert(One::mask(0, 1) == 1 && One::expand(1) == 8'hff, "ONE_LANE");
+        $finish();
+    }
+}

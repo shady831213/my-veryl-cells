@@ -1,0 +1,100 @@
+// Send 32 consecutive beats. Source and destination both start in lane 3.
+// The head fills the destination word. The tail has only two valid bytes.
+// Compare the first transfer and every following edge in all four modes.
+#[test(stream_register_cuts)]
+module StreamExample {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var done: logic<4>;
+    inst bypass: CheckRate #(
+        MODE   : my_common_cell::ReadyValid::SliceMode::Bypass,
+        LATENCY: 1                                            ,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[0],
+    );
+    inst forward: CheckRate #(
+        MODE   : my_common_cell::ReadyValid::SliceMode::Forward,
+        LATENCY: 2                                             ,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[1],
+    );
+    inst reverse: CheckRate #(
+        MODE   : my_common_cell::ReadyValid::SliceMode::Reverse,
+        LATENCY: 1                                             ,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[2],
+    );
+    inst full: CheckRate #(
+        MODE   : my_common_cell::ReadyValid::SliceMode::Full,
+        LATENCY: 2                                          ,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[3],
+    );
+    initial {
+        rst.assert();
+        clk.next(35);
+        $assert(&done, "ALL_CUTS_COMPLETE");
+        $display("STREAM_RATE_PASS beats=32 bytes=247 latency_bypass_reverse=1 latency_forward_full=2");
+        $finish();
+    }
+}
+
+module CheckRate #(
+    param MODE   : my_common_cell::ReadyValid::SliceMode = my_common_cell::ReadyValid::SliceMode::Bypass,
+    param LATENCY: u32                                   = 1                                            ,
+) (
+    clk  : input  clock          ,
+    rst_n: input  reset_async_low,
+    done : output logic          ,
+) {
+    var cycle: u32      ;
+    let first: logic     = cycle == 0;
+    let tail : logic     = cycle == 31;
+    let count: logic<4>  = if first ? 5 : (if tail ? 2 : 8);
+    var ready: logic    ;
+    var valid: logic    ;
+    var data : logic<64>;
+    var keep : logic<8> ;
+    var last : logic    ;
+    inst align: my_common_cell::ByteRealigner::<8, 8> #(
+        MODE  ,
+    ) (
+        clk                        ,
+        rst_n                      ,
+        s_valid  : cycle <: 32,
+        s_ready  : ready           ,
+        s_data   : {cycle, cycle},
+        s_lane   : if first ? 3 : 0,
+        s_count  : count           ,
+        s_last   : tail            ,
+        dest_lane: 3               ,
+        m_valid  : valid           ,
+        m_ready  : 1'b1            ,
+        m_data   : data            ,
+        m_keep   : keep            ,
+        m_last   : last            ,
+    );
+    assign done = cycle >= 32 + LATENCY;
+    always_ff (clk, rst_n) {
+        if_reset {
+            cycle = 0;
+        } else {
+            let beat : u32 = cycle - LATENCY;
+            cycle += 1;
+            $assert(cycle >= 32 || ready, "CONTINUOUS_INPUT");
+            $assert(valid == (cycle >= LATENCY && !done), "EXACT_OUTPUT_EDGES");
+            if valid {
+                $assert(keep == (if beat == 0 ? 8'hf8 : (if beat == 31 ? 8'h03 : 8'hff)), "BOUNDARIES");
+                $assert((beat == 0 || data[7:0] == (beat as 8)) && last == (beat == 31), "OUTPUT_ORDER");
+            }
+        }
+    }
+}

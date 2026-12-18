@@ -1,0 +1,18 @@
+#[test(dense_width_conversion)]
+module ByteWindowTest {
+    alias package W = my_common_cell::ByteWindow::<13, 4>;
+    initial {
+        let source: logic<104> = 104'h0d0c0b0a090807060504030201;
+        for i in 0..13 {
+            let word: logic<32>  = W::extract(source, i as 4);
+            let row : logic<104> = W::place(word, i as 4);
+            for k in 0..4 {
+                $assert(word[k * 8+:8] == (if i + k <: 13 ? i + k + 1 : 0), "ZERO_EXTEND_TAIL");
+            }
+            for k in 0..13 {
+                $assert(row[k * 8+:8] == (if k >= i && k <: i + 4 ? k + 1 : 0), "NO_LANE_LEAK");
+            }
+        }
+        $finish();
+    }
+}

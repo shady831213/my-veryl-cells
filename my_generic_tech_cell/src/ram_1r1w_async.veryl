@@ -9,6 +9,12 @@ pub module Ram1R1WAsync for my_common_cell::Ram1R1WAsyncContract #(
     read_port : modport 'r RamReadPort::memory ,
     write_port: modport 'w RamWritePort::memory,
 ) {
+    initial {
+        if DEPTH == 0 || WIDTH == 0 || $bits(read_port.address) != ADDR_WIDTH || $bits(write_port.address) != ADDR_WIDTH
+            || $bits(read_port.data) != WIDTH || $bits(write_port.data) != WIDTH {
+            $fatal(1, "RAM ports must match positive DEPTH and WIDTH");
+        }
+    }
     var words: 'w logic<WIDTH> [DEPTH];
     always_ff (write_clk) {
         if write_port.enable {

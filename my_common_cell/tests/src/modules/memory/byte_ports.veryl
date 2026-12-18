@@ -1,0 +1,87 @@
+// Single-byte RAMs have no address bits to discard. The initial odd
+// address must still select lane zero. Exercise stalls in both cuts.
+#[test(byte_ram_packet)]
+module ByteRamTest {
+    inst clk   : $tb::clock_gen #( period: 10 );
+    inst rst   : $tb::reset_gen ( clk );
+    inst reader: my_common_cell::RamReadPort #( ADDR_WIDTH: 4, WIDTH: 8 );
+    inst writer: my_common_cell::RamWritePort #( ADDR_WIDTH: 4, WIDTH: 8 );
+    var request : logic    ;
+    var readable: logic    ;
+    var writable: logic    ;
+    var valid   : logic    ;
+    var ready   : logic    ;
+    var data    : logic<24>;
+    var count   : logic<2> ;
+    var last    : logic    ;
+    var done    : logic    ;
+    inst source: my_common_cell::RamToStream::<1, 3> #(
+        ADDR_WIDTH: 4                                          ,
+        MODE      : my_common_cell::ReadyValid::SliceMode::Full,
+    ) (
+        clk                      ,
+        rst_n          : rst     ,
+        request_valid  : request ,
+        request_ready  : readable,
+        request_address: 4'd1    ,
+        request_bytes  : 5'd14   ,
+        read_port      : reader  ,
+        m_valid        : valid   ,
+        m_ready        : ready   ,
+        m_data         : data    ,
+        m_count        : count   ,
+        m_last         : last    ,
+    );
+    inst sink: my_common_cell::StreamToRam::<3, 1> #(
+        ADDR_WIDTH: 4                                             ,
+        MODE      : my_common_cell::ReadyValid::SliceMode::Reverse,
+    ) (
+        clk                      ,
+        rst_n          : rst     ,
+        request_valid  : request ,
+        request_ready  : writable,
+        request_address: 4'd1    ,
+        write_port     : writer  ,
+        done                     ,
+        s_valid        : valid   ,
+        s_ready        : ready   ,
+        s_data         : data    ,
+        s_count        : count   ,
+        s_last         : last    ,
+    );
+    always_ff (clk) {
+        reader.data = if reader.enable ? 8'ha0 + reader.address : 0;
+    }
+    initial {
+        var reads  : u32;
+        var writes : u32;
+        request = 0;
+        reads   = 0;
+        writes  = 0;
+        rst.assert();
+        $assert(readable && writable, "ADDRESS_READY");
+        request = 1;
+        clk.next();
+        request = 0;
+        for _tick in 0..60 {
+            if reader.enable {
+                reads += 1;
+                $assert(reader.address == reads && reads <= 14, "BYTE_READ_ADDRESS");
+            }
+            if writer.enable {
+                writes += 1;
+                $assert(writer.address == writes && writes <= reads, "BYTE_WRITE_ADDRESS");
+                $assert(writer.mask == '1 && writer.data == 8'ha0 + writes, "BYTE_PAYLOAD");
+            }
+            $assert(done == (writes == 14), "COMPLETE_AT_LAST_BYTE");
+            if done {
+                break;
+            }
+            clk.next();
+        }
+        $assert(done, "BYTE_PACKET_DRAIN");
+        clk.next();
+        $assert(readable && writable && !writer.enable && !reader.enable, "BOTH_ENDPOINTS_IDLE");
+        $finish();
+    }
+}

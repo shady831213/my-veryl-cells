@@ -1,0 +1,118 @@
+/// Single-clock packet realignment and width conversion. Each positive
+/// width counts bytes. Hold an unaccepted offer stable. Supply a nonempty
+/// run with s_lane+s_count <= IN_BYTES. The first accepted input supplies
+/// dest_lane. Subsequent output words start in lane zero. Only bytes with
+/// m_keep set belong to the packet. s_last and m_last mark their final beats.
+///
+/// One IN_BYTES+OUT_BYTES-1 byte shift register holds the current packet.
+/// Draining a word and appending a beat may share an edge, even across
+/// packet boundaries. The optional slice buffers normalized input beats
+/// including their packet metadata. Reset discards both forms of storage.
+pub module ByteRealigner::<IN_BYTES: u32, OUT_BYTES: u32> #(
+    /// Bypass preserves one-cycle minimum latency. Forward cuts the two
+    /// alignment shifts apart. Reverse cuts READY. Full cuts both paths.
+    param MODE    : ReadyValid::SliceMode = ReadyValid::SliceMode::Bypass,
+    const CAPACITY: u32                   = IN_BYTES + OUT_BYTES - 1     ,
+) (
+    clk      : input  clock                      ,
+    rst_n    : input  reset_async_low            ,
+    s_valid  : input  logic                      ,
+    s_ready  : output logic                      ,
+    s_data   : input  ByteWord::<IN_BYTES>::Data ,
+    s_lane   : input  ByteWord::<IN_BYTES>::Lane ,
+    s_count  : input  ByteWord::<IN_BYTES>::Count,
+    s_last   : input  logic                      ,
+    dest_lane: input  ByteWord::<OUT_BYTES>::Lane,
+    m_valid  : output logic                      ,
+    m_ready  : input  logic                      ,
+    m_data   : output ByteWord::<OUT_BYTES>::Data,
+    m_keep   : output ByteWord::<OUT_BYTES>::Mask,
+    /// Number of selected bytes in a valid output. Optional for masked consumers.
+    m_count: output ByteWord::<OUT_BYTES>::Count = _,
+    m_last : output logic                           ,
+) {
+    initial {
+        if IN_BYTES == 0 || OUT_BYTES == 0 {
+            $fatal(1, "ByteRealigner requires positive input and output widths");
+        }
+    }
+    alias package Source = ByteWord::<IN_BYTES>;
+    alias package Dest = ByteWord::<OUT_BYTES>;
+    type Storage = logic<8 * CAPACITY>        ;
+    type Count   = logic<$clog2(CAPACITY + 1)>;
+    struct Fragment {
+        data : Source::Data ,
+        count: Source::Count,
+        last : logic        ,
+        start: Dest::Lane   ,
+    }
+    let normalized: Fragment = Fragment'{
+        data      : Source::take(s_data, s_lane, s_count),
+        count     : s_count                              ,
+        last      : s_last                               ,
+        start     : dest_lane                            ,
+    };
+    var part      : Fragment;
+    var valid     : logic   ;
+    var ready     : logic   ;
+    inst cut: ReadyValidSlice #(
+        TYPE: Fragment,
+        MODE          ,
+    ) (
+        clk                 ,
+        rst_n               ,
+        s_valid             ,
+        s_ready             ,
+        s_data  : normalized,
+        m_valid : valid     ,
+        m_ready : ready     ,
+        m_data  : part      ,
+        occupied: _         ,
+    );
+
+    var data  : Storage   ;
+    var used  : Count     ;
+    var lead  : Dest::Lane;
+    var ending: logic     ;
+    var first : logic     ;
+    assign m_valid = ending || used >= OUT_BYTES;
+    assign m_data  = data as Dest::Data;
+    assign m_last  = ending && used <= OUT_BYTES;
+    let end_lane: Count = if used <: OUT_BYTES ? used : OUT_BYTES as Count;
+    assign m_count = (end_lane - lead) as Dest::Count;
+    for lane in 0..OUT_BYTES :lanes {
+        assign m_keep[lane] = lead <= lane && lane <: used;
+    }
+    let pop      : logic = m_valid && m_ready;
+    let remaining: Count = if pop ? (if m_last ? 0 : used - OUT_BYTES) : used;
+    assign ready = (!ending || (pop && m_last)) && remaining <: OUT_BYTES;
+    let insertion: Count   = if first ? part.start as Count : remaining;
+    let retained : Storage = if pop ? data >> (8 * OUT_BYTES) : data;
+    always_ff (clk, rst_n) {
+        if_reset {
+            data   = 0;
+            used   = 0;
+            lead   = 0;
+            first  = 1;
+            ending = 0;
+        } else {
+            if pop {
+                data = retained;
+                used = remaining;
+                lead = 0;
+                if m_last {
+                    ending = 0;
+                }
+            }
+            if valid && ready {
+                data = retained | ((part.data as Storage) << (8 * insertion));
+                used = insertion + part.count;
+                if first {
+                    lead = part.start;
+                }
+                first  = part.last;
+                ending = part.last;
+            }
+        }
+    }
+}

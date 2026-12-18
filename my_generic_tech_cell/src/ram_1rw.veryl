@@ -7,6 +7,11 @@ pub module Ram1RW for my_common_cell::Ram1RWContract #(
     clk : input   clock                   ,
     port: modport RamReadWritePort::memory,
 ) {
+    initial {
+        if DEPTH == 0 || WIDTH == 0 || $bits(port.address) != ADDR_WIDTH || $bits(port.write_data) != WIDTH {
+            $fatal(1, "RAM ports must match positive DEPTH and WIDTH");
+        }
+    }
     var words: logic<WIDTH> [DEPTH];
     always_ff (clk) {
         if port.enable && port.write_enable {

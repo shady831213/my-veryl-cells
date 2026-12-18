@@ -1,0 +1,119 @@
+#[test(ordered_results)]
+module ReorderBufferTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var clear       : logic    ;
+    var issue_valid : logic    ;
+    var issue_ready : logic    ;
+    var issue_tag   : logic<8> ;
+    var issue_slot  : logic<2> ;
+    var fill_valid  : logic    ;
+    var fill_slot   : logic<2> ;
+    var fill_data   : logic<16>;
+    var retire_valid: logic    ;
+    var retire_ready: logic    ;
+    var retire_tag  : logic<8> ;
+    var retire_data : logic<16>;
+    inst dut: ReorderBuffer #(
+        DEPTH: 3,
+    ) (
+        clk              ,
+        rst_n       : rst,
+        clear            ,
+        issue_valid      ,
+        issue_ready      ,
+        issue_tag        ,
+        issue_slot       ,
+        fill_valid       ,
+        fill_slot        ,
+        fill_data        ,
+        retire_valid     ,
+        retire_ready     ,
+        retire_tag       ,
+        retire_data      ,
+    );
+
+    initial {
+        var tickets     : logic<2> [3];
+        clear        = 0;
+        issue_valid  = 0;
+        fill_valid   = 0;
+        retire_ready = 1;
+        rst.assert();
+        clk.next(3);
+
+        // Keep the returned tickets. The expected order follows issue tags,
+        // independent of how the pool chooses physical rows.
+        issue_valid = 1;
+        for i in 0..3 {
+            issue_tag = (8'ha0 + i) as 8;
+            $assert(issue_ready && !retire_valid, "EMPTY_RESULTS");
+            tickets[i] = issue_slot;
+            clk.next();
+        }
+        issue_tag = 8'hd0;
+        $assert(!issue_ready, "BACKPRESSURE_AT_CAPACITY");
+        fill_valid = 1;
+        for i in 0..3 {
+            $assert(!retire_valid && !issue_ready, "WAIT_FOR_HEAD");
+            fill_slot = tickets[2 - i];
+            fill_data = (16'hc002 - i) as 16;
+            clk.next();
+        }
+        fill_valid   = 0;
+        retire_ready = 0;
+        for _stall in 0..2 {
+            $assert(retire_valid && !issue_ready, "FULL_WHILE_STALLED");
+            $assert(retire_tag == 8'ha0 && retire_data == 16'hc000, "STABLE_HEAD");
+            clk.next();
+        }
+
+        // Accept D alongside retirement of B. Complete D as C retires.
+        retire_ready = 1;
+        for i in 0..3 {
+            $assert(retire_valid && retire_tag == 8'ha0 + i, "IN_ISSUE_ORDER");
+            $assert(retire_data == 16'hc000 + i, "RESULT_MATCHES_TAG");
+            if i == 0 {
+                $assert(!issue_ready, "NO_FULL_BYPASS");
+            } else if i == 1 {
+                $assert(issue_ready && issue_slot == tickets[0], "REUSE_RELEASED_ROW");
+                fill_slot = issue_slot;
+            } else {
+                issue_valid = 0;
+                fill_valid  = 1;
+                fill_data   = 16'hd00d;
+            }
+            clk.next();
+        }
+        fill_valid = 0;
+        $assert(retire_valid && retire_tag == 8'hd0 && retire_data == 16'hd00d, "WRAPPED_RESULT");
+        clk.next();
+        $assert(!retire_valid, "DRAINED");
+
+        // Start at the first slot, then drop a completed, blocked result.
+        // No return remains in flight at either clear.
+        clear = 1;
+        clk.next();
+        clear        = 0;
+        retire_ready = 0;
+        issue_valid  = 1;
+        fill_slot    = issue_slot;
+        clk.next();
+        issue_valid = 0;
+        fill_valid  = 1;
+        clk.next();
+        fill_valid = 0;
+        $assert(retire_valid, "BUFFERED_BEFORE_CLEAR");
+        clear = 1;
+        $assert(!retire_valid && !issue_ready, "CLEAR_WINS");
+        clk.next();
+        clear = 0;
+        $assert(!retire_valid && issue_ready, "CLEARED");
+        issue_valid = 1;
+        $assert(issue_slot == fill_slot, "SAME_ROW_AFTER_CLEAR");
+        clk.next();
+        issue_valid = 0;
+        $assert(!retire_valid, "NO_STALE_COMPLETION");
+        $finish();
+    }
+}

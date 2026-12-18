@@ -1,0 +1,56 @@
+#[test(dense_stream_packet_tail)]
+module DenseStreamTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var ready   : logic    ;
+    var valid   : logic    ;
+    var last    : logic    ;
+    var offer   : logic    ;
+    var tail    : logic    ;
+    var accept  : logic    ;
+    var count   : logic<2> ;
+    var data    : logic<24>;
+    var result  : logic<40>;
+    var received: logic<3> ;
+    inst dut: my_common_cell::StreamWidthConverter::<3, 5> (
+        clk              ,
+        rst_n  : rst     ,
+        s_valid: offer   ,
+        s_ready: ready   ,
+        s_last : tail    ,
+        s_data : data    ,
+        s_count: count   ,
+        m_ready: accept  ,
+        m_valid: valid   ,
+        m_last : last    ,
+        m_data : result  ,
+        m_count: received,
+    );
+    initial {
+        offer  = 0;
+        accept = 0;
+        rst.assert();
+        offer = 1;
+        tail  = 0;
+        count = 3;
+        data  = 24'h030201;
+        $assert(ready, "FIRST_INPUT");
+        clk.next();
+        data = 24'h060504;
+        $assert(ready && !valid, "PARTIAL_HEAD");
+        clk.next();
+        tail  = 1;
+        count = 1;
+        data  = 24'hffff07;
+        clk.next(3);
+        $assert(valid && !ready && !last && received == 5 && result == 40'h0504030201, "STALLED_HEAD");
+        accept = 1;
+        $assert(ready, "REPLACEMENT");
+        clk.next();
+        offer = 0;
+        $assert(valid && last && received == 2 && result[15:0] == 16'h0706, "SHORT_TAIL");
+        clk.next();
+        $assert(!valid, "PACKET_DRAINED");
+        $finish();
+    }
+}

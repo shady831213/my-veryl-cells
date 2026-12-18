@@ -6,7 +6,7 @@ Initial extraction, 2026-11-16:
   [pdma 34aaccff](https://github.com/shady831213/pdma/tree/34aaccff/rtl).
   The original imported base is recorded in `my_common_cell/upstream.sha256` and
   `my_common_cell/README.md`; it predates PDMA's added CDC cells.
-- [AgeOrder](my_common_cell/src/selection/age_order.veryl) and its native test from
+- [AgeOrder](my_common_cell/src/modules/selection/age_order.veryl) and its native test from
   [pcie_modeling 1bfc188](https://github.com/shady831213/pcie_modeling/tree/1bfc188/rtl/common_cell).
 - The slice timing/storage and selection/age contracts from that project's
   common-cell README are retained under `my_common_cell/docs`. Consumer-specific
@@ -23,7 +23,7 @@ original `rtl` directory, not a complete hash of this repository's current files
 No external checkout is needed to build the library. New qualification results
 are recorded separately; inherited downstream signoff is not transferred here.
 
-The AXI4-Lite frontend in `my_common_cell/src/bus` derives from the register frontend
+The AXI4-Lite frontend in `my_common_cell/src/modules/bus` derives from the register frontend
 in [PDMA's configurable DMA checkpoint](https://github.com/shady831213/pdma/tree/4c59e98e/rtl/src/dma).
 The integrating target implements register storage, access permissions and side effects.
 

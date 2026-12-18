@@ -1,0 +1,42 @@
+/// Dense packet width conversion, with valid bytes starting in lane zero.
+/// s_count is in 1..=IN_BYTES. A partial beat may occur anywhere. All
+/// output beats except the last are full. m_count specifies the low-byte prefix.
+/// Both sides transfer on valid and ready. Reset discards queued bytes.
+/// This specialization uses one ByteRealigner with both offsets tied low.
+pub module StreamWidthConverter::<IN_BYTES: u32, OUT_BYTES: u32> #(
+    /// Select the same input register cuts as ByteRealigner.
+    param MODE: ReadyValid::SliceMode = ReadyValid::SliceMode::Bypass,
+) (
+    clk    : input  clock                       ,
+    rst_n  : input  reset_async_low             ,
+    s_valid: input  logic                       ,
+    s_ready: output logic                       ,
+    s_data : input  ByteWord::<IN_BYTES>::Data  ,
+    s_count: input  ByteWord::<IN_BYTES>::Count ,
+    s_last : input  logic                       ,
+    m_valid: output logic                       ,
+    m_ready: input  logic                       ,
+    m_data : output ByteWord::<OUT_BYTES>::Data ,
+    m_count: output ByteWord::<OUT_BYTES>::Count,
+    m_last : output logic                       ,
+) {
+    inst packer: ByteRealigner::<IN_BYTES, OUT_BYTES> #(
+        MODE  ,
+    ) (
+        clk         ,
+        rst_n       ,
+        s_valid     ,
+        s_ready     ,
+        s_data      ,
+        s_count     ,
+        s_last      ,
+        s_lane   : 0,
+        dest_lane: 0,
+        m_valid     ,
+        m_ready     ,
+        m_data      ,
+        m_count     ,
+        m_keep   : _,
+        m_last      ,
+    );
+}

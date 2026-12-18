@@ -1,0 +1,118 @@
+// Compare two full-window policies against independent running totals.
+// A retirement is already qualified by the owner of the oldest entry.
+#[test(ordered_slot_cursors)]
+module OrderedSlotCursorsTest {
+    inst clk: $tb::clock_gen #( period: 10 );
+    inst rst: $tb::reset_gen ( clk );
+    var done: logic<4>;
+    inst single: CheckCursors #(
+        DEPTH: 1   ,
+        REUSE: true,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[0],
+    );
+    inst delayed: CheckCursors #(
+        DEPTH: 2    ,
+        REUSE: false,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[1],
+    );
+    inst odd: CheckCursors #(
+        DEPTH: 3   ,
+        REUSE: true,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[2],
+    );
+    inst deep: CheckCursors #(
+        DEPTH: 8   ,
+        REUSE: true,
+    ) (
+        clk           ,
+        rst_n: rst    ,
+        done : done[3],
+    );
+    initial {
+        rst.assert();
+        clk.next(260);
+        $assert(&done, "FULL_REUSE_AND_WRAP_EXERCISED");
+        $finish();
+    }
+}
+
+module CheckCursors #(
+    param DEPTH: u32   = 3                                ,
+    param REUSE: bbool = false                            ,
+    const BITS : u32   = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    clk  : input  clock          ,
+    rst_n: input  reset_async_low,
+    done : output logic          ,
+) {
+    var tick      : u32  ;
+    var placed    : u32  ;
+    var removed   : u32  ;
+    var wraps     : u32  ;
+    var collisions: u32  ;
+    let clear     : logic = tick == 63 || tick == 188;
+    let full      : logic = placed - removed == DEPTH;
+    let offer     : logic = tick % 9 != 8;
+    let retire    : logic = placed != removed && (tick % 3 == 0 || tick % 11 == 8);
+    // The owner can still be using the tail when a different row retires.
+    let held_tail: logic       = tick == 3 && !full && retire;
+    let space    : logic       = !clear && !held_tail && placed - removed - (if REUSE && retire ? 1 : 0) <: DEPTH;
+    var ready    : logic      ;
+    var head     : logic<BITS>;
+    var tail     : logic<BITS>;
+    inst dut: my_common_cell::OrderedSlotCursors #(
+        DEPTH                 ,
+        REUSE_ON_RETIRE: REUSE,
+    ) (
+        clk                                 ,
+        rst_n                               ,
+        clear                               ,
+        slot_ready    : !(full || held_tail),
+        allocate_valid: offer               ,
+        allocate_ready: ready               ,
+        allocate_index: tail                ,
+        retire                              ,
+        head_index    : head                ,
+    );
+    assign done = wraps >= 4 && collisions >= 4;
+    always_ff (clk, rst_n) {
+        if_reset {
+            tick       = 0;
+            placed     = 0;
+            removed    = 0;
+            wraps      = 0;
+            collisions = 0;
+        } else {
+            tick += 1;
+            $assert(head == removed % DEPTH && tail == placed % DEPTH, "ORDERED_PHYSICAL_ROW");
+            $assert(ready == space, "CAPACITY_BEFORE_OFFER");
+            $assert(!full || tail == head, "FULL_USES_HEAD_SLOT");
+            if clear {
+                placed  = 0;
+                removed = 0;
+            } else {
+                if retire {
+                    removed += 1;
+                }
+                if offer && space {
+                    placed += 1;
+                    if tail == DEPTH - 1 {
+                        wraps += 1;
+                    }
+                }
+                if full && retire && offer {
+                    collisions += 1;
+                }
+            }
+        }
+    }
+}

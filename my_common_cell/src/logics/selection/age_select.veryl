@@ -1,0 +1,29 @@
+/// Combinational `oldest` and `newest` selection over a caller-supplied
+/// candidate mask and an AgeOrder matrix. An empty mask returns zero. A
+/// nonempty mask with a valid insertion order returns one hot bit. Multiple
+/// users can select independently from the same history.
+pub package AgeSelect::<ENTRIES: u32> {
+    type Mask = logic<ENTRIES>;
+    /// Returns the candidate that precedes every other candidate in insertion order.
+    function oldest (
+        candidates: input Mask          ,
+        older     : input Mask [ENTRIES],
+    ) -> Mask {
+        var result: Mask;
+        for i in 0..ENTRIES {
+            result[i] = candidates[i] && (candidates & older[i]) == 0;
+        }
+        return result;
+    }
+    /// Returns the candidate that follows every other candidate in insertion order.
+    function newest (
+        candidates: input Mask          ,
+        older     : input Mask [ENTRIES],
+    ) -> Mask {
+        var result: Mask;
+        for i in 0..ENTRIES {
+            result[i] = candidates[i] && (candidates & ~older[i] & ~((1 as Mask) << i)) == 0;
+        }
+        return result;
+    }
+}

@@ -1,0 +1,89 @@
+// The reference uses the original byte address alone. Check every read,
+// enabled and disabled bit, output byte, and completion edge.
+#[test(unaligned_ram_copy)]
+module RamCopyTest {
+    inst clk   : $tb::clock_gen #( period: 10 );
+    inst rst   : $tb::reset_gen ( clk );
+    inst reader: my_common_cell::RamReadPort #( ADDR_WIDTH: 4, WIDTH: 64 );
+    inst writer: my_common_cell::RamWritePort #( ADDR_WIDTH: 5, WIDTH: 32 );
+    var valid : logic   ;
+    var ready : logic   ;
+    var src   : logic<7>;
+    var dst   : logic<7>;
+    var length: logic<8>;
+    var done  : logic   ;
+    inst copy: RamCopy (
+        clk        ,
+        rst_n : rst,
+        valid      ,
+        ready      ,
+        src        ,
+        dst        ,
+        length     ,
+        reader     ,
+        writer     ,
+        done       ,
+    );
+    function reference (
+        address: input u32,
+    ) -> logic<8> {
+        return (address * 37 + 13) as 8;
+    }
+    always_ff (clk) {
+        for b in 0..8 {
+            reader.data[b * 8+:8] = if reader.enable ? reference(reader.address * 8 + b) : 8'haa;
+        }
+    }
+    initial {
+        valid = 0;
+        rst.assert();
+        for trial in 0..128 {
+            let first     : u32 = trial % 8;
+            let target    : u32 = trial / 8 % 4;
+            let bytes     : u32 = if trial == 0 ? 128 : 1 + trial * 11 % 115;
+            var next_read : u32;
+            var next_write: u32;
+            next_read  = first / 8;
+            next_write = target / 4;
+            valid      = 1;
+            src        = first as 7;
+            dst        = target as 7;
+            length     = bytes as 8;
+            $assert(ready && !done, "ACCEPT_ONE_RANGE");
+            clk.next();
+            valid  = 0;
+            src    = '1;
+            dst    = '1;
+            length = 0;
+            for _tick in 0..256 {
+                $assert(!ready, "NO_EARLY_REUSE");
+                if reader.enable {
+                    $assert(reader.address == next_read && next_read * 8 <: first + bytes, "READ_ONCE");
+                    next_read += 1;
+                }
+                if writer.enable {
+                    $assert(writer.address == next_write && next_write * 4 <: target + bytes, "WRITE_ONCE");
+                    for b in 0..4 {
+                        let pos    : u32   = next_write * 4 + b;
+                        let covered: logic = pos >= target && pos <: target + bytes;
+                        $assert(writer.mask[b * 8+:8] == (if covered ? 255 : 0), "GUARD_BYTES");
+                        if covered {
+                            $assert(writer.data[b * 8+:8] == reference(first + pos - target), "COPY_DATA");
+                        }
+                    }
+                    next_write += 1;
+                }
+                $assert(done == (next_write * 4 >= target + bytes), "EXACT_COMPLETION");
+                if done {
+                    break;
+                }
+                clk.next();
+            }
+            $assert(done && next_read * 8 >= first + bytes, "COPY_FINISHED");
+            clk.next();
+            $assert(!writer.enable && !reader.enable, "NO_LATE_TRANSFERS");
+        }
+        $display("RAM_COPY_PASS ranges=128 source_bytes=8 stream_bytes=3 destination_bytes=4");
+        $finish();
+    }
+}

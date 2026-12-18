@@ -1,0 +1,11 @@
+package SlotTestData {
+    type Key = logic<2>;
+    struct Request {
+        category: logic<2>,
+    }
+    struct Flow {
+        group: logic   ,
+        lane : logic<3>,
+    }
+    type ClassMask = logic<4>;
+}

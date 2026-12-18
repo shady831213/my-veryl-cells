@@ -1,0 +1,68 @@
+/// Issue in order, accept one result per edge in any order, retire in order.
+/// Send issue_slot to the producer on issue_valid && issue_ready. The producer
+/// returns that slot exactly once on a later edge. Its row is already reserved.
+/// Quiesce or cancel all outstanding producers before reset or clear.
+pub module ReorderBuffer #(
+    param DEPTH: u32 = 3                                ,
+    const BITS : u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1,
+) (
+    clk         : input  clock                ,
+    rst_n       : input  reset_async_low      ,
+    clear       : input  logic                ,
+    issue_valid : input  logic                ,
+    issue_ready : output logic                ,
+    issue_tag   : input  logic          <8>   ,
+    issue_slot  : output logic          <BITS>,
+    fill_valid  : input  logic                ,
+    fill_slot   : input  logic          <BITS>,
+    fill_data   : input  logic          <16>  ,
+    retire_valid: output logic                ,
+    retire_ready: input  logic                ,
+    retire_tag  : output logic          <8>   ,
+    retire_data : output logic          <16>  ,
+) {
+    inst rows: my_common_cell::SlotPort #( INDEX_BITS: BITS );
+    inst pool: my_common_cell::OrderedSlotPool #(
+        DEPTH  ,
+    ) (
+        clk        ,
+        rst_n      ,
+        clear      ,
+        slots: rows,
+    );
+    assign rows.issue_valid = issue_valid;
+    assign issue_ready      = rows.issue_ready;
+    assign issue_slot       = rows.allocation;
+
+    // The pool owns reservations. The client owns completion and storage.
+    var tags    : logic<8>     [DEPTH];
+    var results : logic<16>    [DEPTH];
+    var complete: logic<DEPTH>        ;
+    assign retire_valid = rows.found && complete[rows.oldest];
+    assign retire_tag   = tags[rows.oldest];
+    assign retire_data  = results[rows.oldest];
+    assign rows.retire  = retire_valid && retire_ready;
+
+    always_ff (clk) {
+        if issue_valid && issue_ready {
+            tags[issue_slot] = issue_tag;
+        }
+        if fill_valid && !clear {
+            results[fill_slot] = fill_data;
+        }
+    }
+    always_ff (clk, rst_n) {
+        if_reset {
+            complete = 0;
+        } else if clear {
+            complete = 0;
+        } else {
+            if rows.retire {
+                complete[rows.oldest] = 0;
+            }
+            if fill_valid {
+                complete[fill_slot] = 1;
+            }
+        }
+    }
+}

@@ -1,0 +1,45 @@
+/// One FIFO of reserved rows on SlotPort. The head becomes visible after allocation
+/// even if its payload is still being filled. Retire only a complete head.
+/// A retirement from a full pool frees space on the following cycle.
+/// Use OrderedSlotCursors when row state provides capacity or same-edge reuse.
+pub module OrderedSlotPool #(
+    param DEPTH: u32 = 8,
+) (
+    clk  : input   clock                 ,
+    rst_n: input   reset_async_low       ,
+    clear: input   logic           = 1'b0,
+    slots: modport SlotPort::pool        ,
+) {
+    const INDEX_BITS: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1;
+    initial {
+        if DEPTH == 0 || $bits(slots.allocation) != INDEX_BITS || $bits(slots.oldest) != INDEX_BITS {
+            $fatal(1, "OrderedSlotPool requires positive depth and matching row widths");
+        }
+    }
+    var level: logic<$clog2(DEPTH + 1)>;
+    assign slots.found = !clear && level != 0;
+    let retire: logic = slots.retire && slots.found;
+    inst cursors: OrderedSlotCursors #(
+        DEPTH  ,
+    ) (
+        clk                              ,
+        rst_n                            ,
+        clear                            ,
+        slot_ready    : level <: DEPTH,
+        allocate_valid: slots.issue_valid,
+        allocate_ready: slots.issue_ready,
+        allocate_index: slots.allocation ,
+        head_index    : slots.oldest     ,
+        retire                           ,
+    );
+    inst reserved: Occupancy #(
+        CAPACITY: DEPTH,
+    ) (
+        clk                                          ,
+        rst_n                                        ,
+        clear                                        ,
+        push : slots.issue_valid && slots.issue_ready,
+        pop  : retire                                ,
+        level                                        ,
+    );
+}

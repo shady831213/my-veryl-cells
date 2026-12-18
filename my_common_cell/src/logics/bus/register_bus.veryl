@@ -1,0 +1,21 @@
+/// Types for one byte-addressed register transaction. `Request.write` selects
+/// a write; `strobe[i]` enables byte lane i of the 64-bit data container.
+/// A 32-bit access uses the low four lanes. `wide` identifies a 64-bit port.
+/// `Response` carries read data and the two-bit SUCCESS (00), ACCESS_ERROR (10)
+/// or UNMAPPED (11) status.
+pub package RegisterBus::<ADDRESS_BITS: u32 = 32> {
+    struct Request {
+        write  : logic              ,
+        address: logic<ADDRESS_BITS>,
+        data   : logic<64>          ,
+        strobe : logic<8>           ,
+        wide   : logic              ,
+    }
+    struct Response {
+        data  : logic<64>,
+        status: logic<2> ,
+    }
+    const SUCCESS     : logic<2> = 2'b00;
+    const ACCESS_ERROR: logic<2> = 2'b10;
+    const UNMAPPED    : logic<2> = 2'b11;
+}

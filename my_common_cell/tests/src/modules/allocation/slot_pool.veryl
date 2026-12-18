@@ -1,0 +1,140 @@
+// The two pools share a handshake. A key only changes which FIFO is selected.
+#[test(ordered_and_keyed_handshakes)]
+module SlotPoolTest {
+    inst clk   : $tb::clock_gen #( period: 10 );
+    inst rst   : $tb::reset_gen ( clk );
+    inst fifo  : my_common_cell::SlotPort #( INDEX_BITS: 2 );
+    inst by_key: my_common_cell::SlotPortWith::<SlotTestData::Key, SlotTestData::Key> #( INDEX_BITS: 2 );
+    var clear: logic;
+    inst ordered: my_common_cell::OrderedSlotPool #(
+        DEPTH: 3,
+    ) (
+        clk        ,
+        rst_n: rst ,
+        clear      ,
+        slots: fifo,
+    );
+    inst keyed: my_common_cell::KeyedSlotPool::<SlotTestData::Key> #(
+        DEPTH: 3,
+    ) (
+        clk          ,
+        rst_n: rst   ,
+        clear        ,
+        slots: by_key,
+    );
+    var issue: logic;
+    var pop  : logic;
+    assign fifo.issue_valid   = issue;
+    assign fifo.retire        = pop;
+    assign by_key.issue_valid = issue;
+    assign by_key.retire      = pop;
+    initial {
+        clear                  = 0;
+        issue                  = 0;
+        pop                    = 0;
+        by_key.issue_sideband  = 1;
+        by_key.lookup_sideband = 2;
+        rst.assert();
+        clk.next(3);
+        $assert(!fifo.found && !by_key.found);
+        issue = 1;
+        clk.next();
+        $assert(fifo.found && !by_key.found, "OTHER_KEY_EMPTY");
+        by_key.issue_sideband = 2;
+        clk.next();
+        $assert(fifo.oldest == 0 && by_key.found);
+        by_key.issue_sideband = 1;
+        clk.next();
+        $assert(!fifo.issue_ready && !by_key.issue_ready);
+        pop = 1;
+        $assert(!fifo.issue_ready && !by_key.issue_ready, "NO_FULL_BYPASS");
+        clk.next();
+        pop = 0;
+        $assert(fifo.oldest == 1 && !by_key.found && fifo.issue_ready && by_key.issue_ready);
+        clk.next();
+        by_key.lookup_sideband = 1;
+        $assert(fifo.found && by_key.found);
+        pop   = 1;
+        clear = 1;
+        $assert(!fifo.found && !by_key.found && !fifo.issue_ready && !by_key.issue_ready);
+        clk.next();
+        clear = 0;
+        pop   = 0;
+        $assert(!fifo.found && !by_key.found && fifo.issue_ready && by_key.issue_ready);
+        clk.next();
+        $assert(fifo.found && fifo.oldest == 0 && by_key.found);
+        $finish();
+    }
+}
+
+// Test a third policy without changing the base pool. Issue stores a class.
+// A lookup mask can hide the FIFO head, but cannot skip it.
+module MaskedHead #(
+    param DEPTH: u32 = 8,
+) (
+    clk  : input   clock                                                                                      ,
+    rst_n: input   reset_async_low                                                                            ,
+    clear: input   logic                                                                                = 1'b0,
+    slots: modport my_common_cell::SlotPortWith::<SlotTestData::Request, SlotTestData::ClassMask>::pool       ,
+) {
+    const INDEX_BITS: u32 = if DEPTH >: 1 ? $clog2(DEPTH) : 1;
+    inst fifo: my_common_cell::SlotPort #( INDEX_BITS );
+    inst rows: my_common_cell::OrderedSlotPool #(
+        DEPTH  ,
+    ) (
+        clk        ,
+        rst_n      ,
+        clear      ,
+        slots: fifo,
+    );
+    var classes: logic<2> [DEPTH];
+    assign fifo.issue_valid  = slots.issue_valid;
+    assign slots.issue_ready = fifo.issue_ready;
+    assign slots.allocation  = fifo.allocation;
+    assign slots.found       = fifo.found && slots.lookup_sideband[classes[fifo.oldest]];
+    assign slots.oldest      = fifo.oldest;
+    assign fifo.retire       = slots.retire && slots.found;
+    always_ff (clk) {
+        if fifo.issue_valid && fifo.issue_ready {
+            classes[fifo.allocation] = slots.issue_sideband.category;
+        }
+    }
+}
+
+#[test(slot_sideband)]
+module SlotSidebandTest {
+    inst clk  : $tb::clock_gen #( period: 10 );
+    inst rst  : $tb::reset_gen ( clk );
+    inst slots: my_common_cell::SlotPortWith::<SlotTestData::Request, SlotTestData::ClassMask> #( INDEX_BITS: 2 );
+    inst queue: MaskedHead #(
+        DEPTH: 3,
+    ) (
+        clk        ,
+        rst_n: rst ,
+        clear: 1'b0,
+        slots      ,
+    );
+    initial {
+        slots.issue_valid     = 0;
+        slots.retire          = 0;
+        slots.lookup_sideband = 4'b0100;
+        slots.issue_sideband  = SlotTestData::Request'{category: 1};
+        rst.assert();
+        clk.next(3);
+        slots.issue_valid = 1;
+        clk.next();
+        slots.issue_sideband = SlotTestData::Request'{category: 2};
+        clk.next();
+        slots.issue_valid = 0;
+        $assert(!slots.found, "NO_BYPASS");
+        slots.lookup_sideband = 4'b0010;
+        $assert(slots.found && slots.oldest == 0);
+        slots.retire = 1;
+        clk.next();
+        slots.retire = 0;
+        $assert(!slots.found, "NEXT_CLASS_HIDDEN");
+        slots.lookup_sideband = 4'b0100;
+        $assert(slots.found && slots.oldest == 1);
+        $finish();
+    }
+}

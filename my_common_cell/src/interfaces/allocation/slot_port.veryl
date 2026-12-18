@@ -1,0 +1,58 @@
+// Control shared by both port shapes. The row indices use the caller's
+// elaboration parameters, which can differ across instances.
+interface SlotHandshake {
+    var issue_valid: logic;
+    var issue_ready: logic;
+    var retire     : logic;
+    var found      : logic;
+    modport control {
+        issue_valid: input ,
+        issue_ready: output,
+        retire     : input ,
+        found      : output,
+    }
+}
+
+/// Reserve allocation on issue_valid && issue_ready. The caller supplies
+/// the payload storage and decides when the head is complete. Sample oldest
+/// only on found. Assert retire to release that row at the rising edge.
+/// Both indices describe the pre-edge state.
+pub interface SlotPort #(
+    param INDEX_BITS: u32 = 1,
+) {
+    mixin SlotHandshake;
+    var allocation: logic<INDEX_BITS>;
+    var oldest    : logic<INDEX_BITS>;
+    modport pool {
+        allocation: output,
+        oldest    : output,
+        ..same(control)
+    }
+    modport client {
+        ..converse(pool)
+    }
+}
+
+/// Extend the issue and lookup sides independently with typed inputs.
+/// Hold issue_sideband with a blocked offer. lookup_sideband selects the
+/// current query and may change independently. Both types can be packed
+/// records. KeyedSlotPool uses the same opaque key type on each side.
+pub interface SlotPortWith::<ISSUE: type, LOOKUP: type> #(
+    param INDEX_BITS: u32 = 1,
+) {
+    mixin SlotHandshake;
+    var allocation     : logic <INDEX_BITS>;
+    var oldest         : logic <INDEX_BITS>;
+    var issue_sideband : ISSUE             ;
+    var lookup_sideband: LOOKUP            ;
+    modport pool {
+        allocation     : output,
+        oldest         : output,
+        issue_sideband : input ,
+        lookup_sideband: input ,
+        ..same(control)
+    }
+    modport client {
+        ..converse(pool)
+    }
+}
