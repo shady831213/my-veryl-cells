@@ -7,11 +7,11 @@ name = "my_common_cell"
 dependencies = []
 
 [projects.source]
-uuid = "07a57baa-8f1e-5c56-80d1-9e39a4edcb2d"
+uuid = "08fb91ab-fdd0-5dbf-8f05-a25a44e90d5a"
 url = "https://github.com/shady831213/my-veryl-cells"
 path = "my_common_cell"
 project = "my_common_cell"
-version = "0.4.0"
-revision = "b534a1cd2670170706b739aa727eaee4da7c66c6"
+version = "0.5.0"
+revision = "7a03d12f90b8fd46e14987e73749de4641b54ccd"
 
 [projects.properties]
