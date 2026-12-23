@@ -85,7 +85,7 @@ component to this library.
 
 The FIFO uses the standard Gray converters and synchronizers. Both stores
 share the pointer controller in this package. The library tests use the
-[`upstream-7e5c4e61-generic-struct` recipe](https://github.com/shady831213/my-veryl/blob/3a83b697dac889ac752153f1a16ea00a71472500/UPSTREAM.md#compiler-candidate-7e5c4e61)
+[`upstream-6e3ab8ad` recipe](https://github.com/shady831213/my-veryl/blob/b51b50ba4a20ff87286a6ed55c1a4457b4c727f8/UPSTREAM.md#unpatched-compiler-6e3ab8ad)
 with the official standard library. From this package's `tests` directory:
 
 ```sh
