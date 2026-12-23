@@ -7,8 +7,8 @@ sources = ["src"]
 target = {type = "directory", path = "target"}
 
 [dependencies]
-my_common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.4.0", path = ".."}
-my_generic_tech_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.2.0", path = "../../my_generic_tech_cell"}
+my_common_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.5.0", path = ".."}
+my_generic_tech_cell = {git = "https://github.com/shady831213/my-veryl-cells", version = "=0.3.0", path = "../../my_generic_tech_cell"}
 
 [test]
 defines = ["TEST_SUPPORT"]

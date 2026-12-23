@@ -1,9 +1,14 @@
 # Extraction qualification
 
-## Typed ports and allocation, local review
+## my_common_cell 0.5.0 and my_generic_tech_cell 0.3.0
 
 With Veryl `0.23.0+upstream.6e3ab8ad`, the CC and Cranelift runs each
 passed 31 common cell tests, three examples and three RAM provider tests.
+The provider resolved the common contract from its versioned Git
+dependency. The test and example projects used their declared local
+overrides. The async queue constraint test passed for both storage
+implementations. Both packages built their API documentation.
+
 The [port tests](my_common_cell/tests/src/modules/allocation/slot_pool.veryl)
 cover a FIFO, a keyed pool and a custom policy with different issue and
 lookup types. The [keyed pool tests](my_common_cell/tests/src/modules/allocation/keyed_slot_pool.veryl)
